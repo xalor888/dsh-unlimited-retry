@@ -1,6 +1,6 @@
 # Architecture
 
-How `dsh-unlimited-retry` 6.0.0 is put together: which module owns what, how one
+How `dsh-unlimited-retry` 6.1.0 is put together: which module owns what, how one
 failed model request becomes a decision, how the session cockpit gets its data,
 how the retry chain stays readable in the session log, and what the panel is
 allowed to see.
@@ -390,7 +390,7 @@ Plus declines that only `index.js` can produce:
   failure to the loop.
 
 `unprovable-chain` remains in the reason vocabulary for older/other hosts but is
-not emitted by 6.0.0: a loop that omits turn/step/provider now retries from the
+not emitted by 6.x: a loop that omits turn/step/provider now retries from the
 in-process ladder and simply writes no events.
 
 The scope step deserves a note: `classification.verdict === "retry"` admits a
@@ -522,7 +522,7 @@ new fields may be added.
                     "turn": 7, "step": 2, "sessionId": "01J…" } ]
   },
 
-  "plugin": { "name": "unlimited-retry", "version": "6.0.0", "pid": 4242,
+  "plugin": { "name": "unlimited-retry", "version": "6.1.0", "pid": 4242,
               "mountedAt": "…", "uptimeMs": 123456, "mounts": 1 },
 
   "config": { "autoRetry": true, "maxAttempts": null, "initialDelayMs": 1000,

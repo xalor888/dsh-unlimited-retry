@@ -4,6 +4,41 @@ All notable changes to `dsh-unlimited-retry`. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 semantic versioning.
 
+## [6.1.0] — 2026-12-19
+
+UI revision of the 6.0.0 cockpit, after using it in a real session. No host or
+config change: the retry engine, the snapshot shape (v3), the projection state
+version (5), and all 15 keys are identical to 6.0.0.
+
+### Changed
+
+- **The banner is two rows, not six columns.** State, wait identity and countdown
+  on one line; the three budgets as one text line; a 2px progress bar along the
+  bottom edge. `Retry now` and `Pause` no longer squeeze into vertical text at
+  564px.
+- **Budgets lost their mini bars.** An unlimited dimension reads **No limit** and
+  draws nothing; the two bounded ones keep a 3px bar under their value.
+- **The Session-panel section leads with four counters** (`retried`, `recovered`,
+  `not retried`, `waiting`) instead of tags plus a summary sentence. The wait list
+  only renders when something is waiting; the chain line only when a chain exists.
+- **Display is a setting.** *Policy → Display* toggles the composer banner and the
+  Session-panel section per browser (`localStorage`), and the banner's **×** hides
+  itself. Neither touches the host config or another browser.
+- **Settings pages stopped explaining themselves.** Duplicated page headings and
+  the descriptive hints above cards are gone; the tab label names the page. The
+  hints that remain are one short line about a consequence the user would
+  otherwise get wrong.
+- **Switches match the host**: 36×20, business accent when on.
+- **Preset cards state a count** ("6 settings change") instead of a paragraph of
+  per-field diffs; the full diff is still in the draft summary below.
+- **`/retry status` reports `disabled`**, and `/retry policy` rejects a
+  `maxDelayMs` below `initialDelayMs` before writing.
+
+### Fixed
+
+- A session whose only state was a paused process grew a Session-panel section
+  with nothing in it. It now appears only for a session this plugin has retried.
+
 ## [6.0.0] — 2026-12-19
 
 Targets the same DeepSeek Harness line as 5.0.0 (`>=0.3.0-0 <0.4.0-0`, last
@@ -14,27 +49,6 @@ This release is about **where** retry state is shown and **whether the numbers
 are truthful**, not about changing what gets retried. The decision engine,
 failure codes, durable-event ordering, and all 15 config keys are unchanged, so a
 5.x configuration needs no edit.
-
-### Changed after 6.0.0 preview
-
-- **The banner is two rows, not six columns.** State, wait identity and countdown
-  on one line; the three budgets as one text line; a 2px progress bar along the
-  bottom edge. `Retry now` and `Pause` no longer squeeze into vertical text at
-  564px.
-- **Budgets lost their mini bars.** An unlimited dimension reads **No limit** and
-  draws nothing; the two bounded ones keep a 3px bar under their value.
-- **The Session-panel section leads with four counters** (`retried`, `recovered`,
-  `not retried`, `waiting`) instead of tags plus a summary sentence. The wait
-  list only renders when something is waiting, and the chain line only when a
-  chain exists.
-- **Display is a setting.** *Policy → Display* toggles the composer banner and the
-  Session-panel section per browser (`localStorage`), and the banner's **×** hides
-  itself. Neither touches the host config.
-- **Settings pages stopped explaining themselves.** Duplicated page headings and
-  the descriptive hints above cards are gone; the tab label names the page. Hints
-  that remain are one short line about a consequence the user would otherwise get
-  wrong.
-- **The switches match the host.** 36×20 instead of 44×32, business accent when on.
 
 ### Breaking
 

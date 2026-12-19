@@ -17,12 +17,12 @@ it only ever sees failures that no other layer handled, and it keeps those
 retrying with exponential backoff, a delay ceiling, and a visible budget.
 
 The same package supports both the DSH Web UI and the official desktop client
-(Electron). 6.0.0 adds the part that was missing: you no longer have to leave the
+(Electron). 6.0.0 added the part that was missing: you no longer have to leave the
 conversation and open Settings to see what is retrying, how much budget is left,
 or to stop it. The retry banner sits above the input, the Session panel carries a
 Retry section, and the Settings page is now a five-tab cockpit.
 
-> **Retry is not an unlimited budget.** 6.0.0 sets no per-step attempt limit by
+> **Retry is not an unlimited budget.** 6.1.0 sets no per-step attempt limit by
 > default, but it keeps a per-turn retry ceiling (`maxRetriesPerTurn`, 40 by
 > default) and offers a per-turn waiting budget (`maxRetryTimePerTurnMs`). A fault
 > that survives every step of a turn stops there. Retrying cannot make a broken
@@ -37,14 +37,14 @@ own.</sub>
 
 ## Compatibility
 
-| Requirement | 6.0.0 |
+| Requirement | 6.1.0 |
 |---|---|
 | **DeepSeek Harness** | `>=0.3.0-0 <0.4.0-0` (`engines.dsh`) — **last verified against 0.3.0-rc.4** |
 | **Node.js** | `^24.22.3 \|\| >=26.13.1` (`engines.node`) |
 | **Client runtime** | React 19 — the 0.3.0 Web/desktop client runtime |
 | **Surfaces** | DSH Web UI (`dsh web`) and the official desktop client |
 | **Session format** | v4 (0.3.0's `session-format-v3-to-v4` read-time validation) |
-| **DSH 0.2.x** | **Not supported by 6.0.0** — stay on `dsh-unlimited-retry@4.0.1` |
+| **DSH 0.2.x** | **Not supported by 6.x** — stay on `dsh-unlimited-retry@4.0.1` |
 | **Host services used** | `webServer` (optional), `settings` (optional), `configEditor` (panel writes), `sessionProjections` + `sessionData` (durable retry events), `commands` (optional `/retry`) |
 
 The `-0` lower bound is deliberate: the host matches `engines.dsh` with
@@ -56,6 +56,13 @@ with the `-0` boundary rather than `>=0.3`.
 DSH does **not** enforce `engines.node` at boot; it enforces `engines.dsh` and
 the `dsh-*` peer ranges through its compatibility preflight. `engines.node` is
 therefore an honest declaration for package managers and CI, not a startup gate.
+
+### Upgrading from 6.0.0
+
+`6.1.0` is a UI revision: the same host, the same snapshot (`schemaVersion: 3`),
+the same projection version, and the same 15 keys. Upgrading is a page reload. The
+banner is now two rows with one progress bar, the Session-panel section leads with
+four counters, and **Policy → Display** can hide either surface per browser.
 
 ### Upgrading from 5.x
 
@@ -81,13 +88,13 @@ Upgrade commands:
 
 ```bash
 # 1) Move the plugin to 6.0.0 (Web profile). The host stays on the 0.3 line.
-dsh plugin --profile web add dsh-unlimited-retry@6.0.0
+dsh plugin --profile web add dsh-unlimited-retry@6.1.0
 
 # 2) Restart the host, then hard-reload the browser (Cmd+Shift+R / Ctrl+F5).
 ```
 
 On the **official desktop client**, use **Plugins → Add plugin** and enter
-`dsh-unlimited-retry@6.0.0` — see [Where to install it](#where-to-install-it)
+`dsh-unlimited-retry@6.1.0` — see [Where to install it](#where-to-install-it)
 for why the CLI cannot manage the desktop profile.
 
 If you installed from this repository, update the checkout instead and re-link:
@@ -621,10 +628,10 @@ Notes:
 ### From npm (recommended)
 
 ```bash
-dsh plugin --profile web add dsh-unlimited-retry@6.0.0
+dsh plugin --profile web add dsh-unlimited-retry@6.1.0
 ```
 
-Omit `@6.0.0` to take the latest release.
+Omit `@6.1.0` to take the latest release.
 
 ### From this repository
 
@@ -652,8 +659,8 @@ both surfaces.
 
 | Surface | Install |
 |---|---|
-| **DSH Web UI** | Open **Plugins**, click **Add plugin**, enter `dsh-unlimited-retry@6.0.0` — or run `dsh plugin --profile web add dsh-unlimited-retry@6.0.0` |
-| **Official desktop client (Electron)** | Open **Plugins**, click **Add plugin**, enter `dsh-unlimited-retry@6.0.0` |
+| **DSH Web UI** | Open **Plugins**, click **Add plugin**, enter `dsh-unlimited-retry@6.1.0` — or run `dsh plugin --profile web add dsh-unlimited-retry@6.1.0` |
+| **Official desktop client (Electron)** | Open **Plugins**, click **Add plugin**, enter `dsh-unlimited-retry@6.1.0` |
 
 The dialog accepts npm packages, Git repositories, and local directories, so the
 same box also takes `github:xalor888/dsh-unlimited-retry` or a `link:` path.
@@ -694,7 +701,7 @@ Set `markerFile` to an absolute path and the host writes one JSON line on mount 
 the cheapest proof that the host half ran, independent of the panel:
 
 ```json
-{"plugin":"unlimited-retry","version":"6.0.0","mountedAt":"…","pid":4242,"config":{…}}
+{"plugin":"unlimited-retry","version":"6.1.0","mountedAt":"…","pid":4242,"config":{…}}
 ```
 
 Here `401` means the route exists and is protected — the host half mounted. `404`
