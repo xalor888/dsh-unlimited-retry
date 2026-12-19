@@ -684,7 +684,7 @@ test("a disabled policy is a separate fact from a paused runtime", async () => {
   });
 
   assert.match(html, />Disabled</, "the header separates disabled from paused");
-  assert.match(html, /Retry is off/, "the notice says failures go back to the loop");
+  assert.match(html, /Failures go straight to the agent loop/, "the notice says failures go back to the loop");
   assert.doesNotMatch(html, />Paused</, "disabled is not mislabelled as paused");
 });
 

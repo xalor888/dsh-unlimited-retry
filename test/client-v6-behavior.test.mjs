@@ -716,7 +716,7 @@ test("the policy tab states the two extremes of the code set", async () => {
     }))),
     initialTab: "policy",
   });
-  assert.match(all, /Every code is eligible/, "retryAllCodes explains what it means");
+  assert.match(all, /unclassified code retries until the turn cap/, "retryAllCodes states its consequence");
 });
 
 test("a relative marker path is rejected before the save, not after", async () => {
