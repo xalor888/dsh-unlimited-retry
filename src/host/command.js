@@ -1,15 +1,4 @@
-/**
- * The `/retry` slash command.
- *
- * A command, not an agent tool: pausing, resuming, or loosening a retry budget
- * changes what the harness will spend, so it stays a human action. DSH's own
- * rule is "one operation, two callers" — the command and the Web panel call the
- * same control functions, and the model never sees either.
- *
- * The parser is a pure function over the raw input so the syntax can be tested
- * without a Harness, and every failure is a readable `{ kind: "error" }` result
- * rather than a thrown error.
- */
+/** `/retry` command. Pure parser; shares control functions with the Web panel. */
 
 export const USAGE = "Usage: /retry [status|pause|resume|retry-now|cancel-waits|policy [<key>=<value> ...]]";
 

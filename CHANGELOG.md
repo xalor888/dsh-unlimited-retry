@@ -15,6 +15,27 @@ are truthful**, not about changing what gets retried. The decision engine,
 failure codes, durable-event ordering, and all 15 config keys are unchanged, so a
 5.x configuration needs no edit.
 
+### Changed after 6.0.0 preview
+
+- **The banner is two rows, not six columns.** State, wait identity and countdown
+  on one line; the three budgets as one text line; a 2px progress bar along the
+  bottom edge. `Retry now` and `Pause` no longer squeeze into vertical text at
+  564px.
+- **Budgets lost their mini bars.** An unlimited dimension reads **No limit** and
+  draws nothing; the two bounded ones keep a 3px bar under their value.
+- **The Session-panel section leads with four counters** (`retried`, `recovered`,
+  `not retried`, `waiting`) instead of tags plus a summary sentence. The wait
+  list only renders when something is waiting, and the chain line only when a
+  chain exists.
+- **Display is a setting.** *Policy → Display* toggles the composer banner and the
+  Session-panel section per browser (`localStorage`), and the banner's **×** hides
+  itself. Neither touches the host config.
+- **Settings pages stopped explaining themselves.** Duplicated page headings and
+  the descriptive hints above cards are gone; the tab label names the page. Hints
+  that remain are one short line about a consequence the user would otherwise get
+  wrong.
+- **The switches match the host.** 36×20 instead of 44×32, business accent when on.
+
 ### Breaking
 
 - **The snapshot schema is now v3** (`schemaVersion: 3`). The change is additive

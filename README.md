@@ -266,18 +266,20 @@ and `remainingTurnWaitMs` so the UI never has to re-derive them.
 
 ### Session cockpit
 
-- A **banner above the composer** names the state (`Retrying` or `Retries paused`),
-  the first wait (`code · provider · attempt N`), the other waits (`+N more`), the
-  three budget readings, the remaining delay, and the two controls you need:
-  **Retry now** and **Pause/Resume**.
-- A **Retry section in the Session panel** carries the same session's counters, a
-  summary (`scheduled · recovered · declined`), all three budget meters, up to
-  four waits with their own **Retry now**, the chain coordinates, the last six
-  retries, and the last three declines.
+- A **banner above the composer**: one line with the state, the first wait
+  (`code · provider · attempt N`) and the remaining delay; a second line with the
+  three budget readings; and the controls **Retry now**, **Pause/Resume**, and
+  **×** to hide the banner. A 2px bar along the bottom edge is the wait progress.
+- A **Retry section in the Session panel**: four counters (`retried`,
+  `recovered`, `not retried`, `waiting`), three budget rows, up to four waits with
+  their own **Retry now**, the chain line, the last six retries, and the last three
+  declines.
 - Both surfaces read the same `?sessionId=` snapshot and share **one poll loop per
   session**. The banner appears on the first wait and disappears when nothing is
-  waiting; a paused process keeps a one-line explanation visible for a session
-  this plugin has seen.
+  waiting.
+- Both are optional per browser: **Policy → Display** turns the banner and the
+  Session-panel section off, and the banner's **×** does the same without opening
+  Settings. The choice lives in `localStorage`, not in the host config.
 
 ### Controls
 
@@ -334,7 +336,7 @@ Events are written **only** when a registered session projection proves the chai
 
 | Surface | Slot | What it shows |
 |---|---|---|
-| Banner above the input | `conversation.input.dock` | State, first wait, budget meters, remaining time, Retry now, Pause/Resume |
+| Banner above the input | `conversation.input.dock` | State, first wait, budget readings, remaining time, Retry now, Pause/Resume, hide |
 | Session panel section | `conversation.session.panel.section` | Counters, summary, budgets, waits, chain, recent retries, declines |
 | Settings page | `settings.section` (`Retry`) | The five-tab cockpit described below |
 
@@ -346,23 +348,24 @@ policy work, the global view, and support output.
 
 ### The banner above the input
 
-With one wait in flight it reads, in one line and one progress bar:
+With one wait in flight it reads, in two lines and one progress bar:
 
 ```text
-● Retrying   TRANSPORT · deepseek · attempt 3   +1 more   Step 2/8  Turn 7/40  Wait 12 s/15 min   8 s   [Retry now] [Pause]
+● Retrying   TRANSPORT · deepseek · attempt 3   +1 more                            8 s   [Retry now] [Pause] [×]
+Step No limit · Turn 7/40 · Wait 12 s/15 min
+▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 ```
 
 - The dot is the run state: active, or paused.
 - `code · provider · attempt N` names the first wait; `+N more` says other waits
   exist. The banner always controls the first one.
-- `Step`, `Turn`, and `Wait` are the three budgets. An unbounded dimension reads
-  **No limit**; it is never drawn as a full or empty bar that implies a number.
-- The bar is the current wait's progress; the number beside it is the remaining
-  delay, recomputed every second from `startedAt` and `delayMs`, so a dropped
-  poll does not freeze the countdown.
+- `Step`, `Turn`, and `Wait` are the three budgets, on one text line so the banner
+  stays two rows. An unbounded dimension reads **No limit**.
+- The 2px bar along the bottom edge is the current wait's progress; the number on
+  the right is the remaining delay, recomputed every second from `startedAt` and
+  `delayMs`, so a dropped poll does not freeze the countdown.
 - **Retry now** releases the first wait; **Pause** stops new retries
-  process-wide. Paused, the line becomes `Retries paused` with **Resume**, and it
-  stays visible for a session this process has seen even when no wait is in flight.
+  process-wide. **×** hides the banner in this browser.
 
 ### The Retry section in the Session panel
 

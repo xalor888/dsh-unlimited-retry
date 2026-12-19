@@ -1,12 +1,4 @@
-/**
- * Per-session retry activity.
- *
- * The global counters answer "is this plugin healthy?"; the session map answers
- * "what is happening in *this* conversation?". The Web panel's session strip and
- * session-panel section read this view, so it stays bounded: at most
- * {@link SESSION_LIMIT} sessions and a small ring per session, evicted least
- * recently used first.
- */
+/** Per-session retry counters, budgets, and recent rows. Bounded; idle sessions evict first. */
 const SESSIONS_KEY = Symbol.for("dsh-unlimited-retry/sessions");
 
 /** Sessions retained in one process. */

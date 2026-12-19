@@ -696,7 +696,7 @@ test("a read-only composition keeps rendering the policy and says why", async ()
   const html = renderPanel(client, { feed: fakeFeed(readyState(data)), initialTab: "policy" });
 
   assert.match(html, /no config editor/i);
-  assert.match(html, /read-only here/i);
+  assert.match(html, /read-only/i);
   // The policy is still readable: every control is disabled, not hidden.
   assert.match(html, /Retry enabled/);
   assert.match(html, /disabled=""/);

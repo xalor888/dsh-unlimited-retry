@@ -1,24 +1,7 @@
 /**
- * dsh-unlimited-retry — browser half (v6).
- *
- * The Settings cockpit and the two in-session surfaces for the budgeted retry
- * policy. The host half (`index.js`) serves `/unlimited-retry/*`; this page
- * polls one snapshot, renders five tabs (Overview, Sessions, Policy, Activity,
- * Diagnostics), and writes policy changes through the Harness config route.
- *
- * v6 rules that shape this file:
- *
- * - Truthful status: reachability, run state, pause and staleness are separate
- *   facts. A green "Live" pill never hides "disabled" or an old snapshot.
- * - Budgets are first class: every retry surface can answer "how much of this
- *   turn is left", with `null` rendered as "no limit", never as zero.
- * - One feed per scope: the settings page owns the global feed; each selected
- *   session owns a ref-counted `?sessionId=` feed shared by its surfaces.
- * - Zero extra dependencies: React plus the snapshot store only, all controls
- *   drawn here with `--dsw-*` tokens. No JSX, no build step, SSR renderable.
- *
- * Bundle format: `window.__ModuleLoader__.load({ id, factory })`; exports are
- * exactly `NS`, `apply` and `inject`.
+ * dsh-unlimited-retry browser bundle.
+ * Five settings tabs and two session surfaces; polls /unlimited-retry/*.
+ * Exports NS, apply, inject.
  */
 
 window.__ModuleLoader__.load({
@@ -52,6 +35,7 @@ window.__ModuleLoader__.load({
     const MAX_SESSION_FEEDS = 48;
     const STORAGE_TAB = "dsh.unlimitedRetry.tab";
     const STORAGE_ACTIVITY = "dsh.unlimitedRetry.activity";
+    const STORAGE_DISPLAY = "dsh.unlimitedRetry.display";
 
     const DEFAULT_RETRY_CODES = [
       "EMPTY_RESPONSE",
@@ -61,6 +45,32 @@ window.__ModuleLoader__.load({
       "TIMEOUT",
       "TRANSPORT",
     ];
+
+    function readDisplayPrefs() {
+      try {
+        const raw = globalThis.localStorage?.getItem(STORAGE_DISPLAY);
+        const saved = raw === null || raw === undefined ? {} : JSON.parse(raw);
+        return { dock: saved?.dock !== false, panel: saved?.panel !== false };
+      } catch {
+        return { dock: true, panel: true };
+      }
+    }
+
+    const displayStore = createSnapshotStore(readDisplayPrefs());
+
+    function setDisplayPref(key, value) {
+      if (key !== "dock" && key !== "panel") return;
+      displayStore.update((draft) => { draft[key] = value === true; });
+      try {
+        globalThis.localStorage?.setItem(STORAGE_DISPLAY, JSON.stringify(displayStore.getSnapshot()));
+      } catch {
+        // Storage can be unavailable in private windows; the live store still works.
+      }
+    }
+
+    function useDisplayPrefs() {
+      return useStoreSnapshot(displayStore);
+    }
 
     const CONFIG_DEFAULTS = {
       autoRetry: true,
@@ -206,8 +216,11 @@ window.__ModuleLoader__.load({
     const en = {
       nav: "Retry",
       sessionSection: "Retry",
+      displayTitle: "Display (this browser)",
+      displayDock: "Composer banner",
+      displayPanel: "Session panel section",
+      presetsHint: "A preset only edits the draft.",
       title: "Model request retry",
-      subtitle: "Budgeted, sustained retry for requests that no other recovery layer handled.",
       tabsLabel: "Panel sections",
       tabOverview: "Overview",
       tabSessions: "Sessions",
@@ -230,7 +243,7 @@ window.__ModuleLoader__.load({
       updatedJustNow: "updated just now",
       updatedAgo: "updated {time} ago",
       staleFor: "No successful poll for {time}.",
-      staleBody: "Showing the last snapshot. Controls stay disabled until the host answers again.",
+      staleBody: "Showing the last snapshot. Controls are disabled.",
       refresh: "Refresh",
       refreshing: "Refreshing…",
       working: "Working…",
@@ -238,7 +251,7 @@ window.__ModuleLoader__.load({
       resume: "Resume retries",
       pauseDone: "New retries are paused.",
       resumeDone: "Retries resumed.",
-      pausedHint: "New retries are paused process-wide; waits already counting down keep going.",
+      pausedHint: "New retries are paused; waits still counting down keep running.",
       pausedSince: "Paused since {time} · {n} waits still counting down.",
       controlFailed: "The host did not accept this control request.",
       controlOffline: "The host is not reachable right now.",
@@ -246,12 +259,12 @@ window.__ModuleLoader__.load({
       dismiss: "Dismiss",
       close: "Close",
       loadingBody: "Reading retry state…",
-      loadingSlow: "Still waiting for the host. The plugin may be disabled, or this page may be served by another process.",
-      unreachable: "The host half did not answer. It may be disabled, or this page may be served by a different process.",
+      loadingSlow: "Still waiting for the host.",
+      unreachable: "The host did not answer.",
       unreachableStep1: "Check that the unlimited-retry plugin is enabled in this profile.",
       unreachableStep2: "Confirm that this page and the agent run in the same process.",
       unreachableStep3: "Look for a mount or route error in the host log.",
-      readOnly: "This composition has no config editor, so the policy is read-only here.",
+      readOnly: "No config editor here; policy is read-only.",
       noRow: "The plugin row is not addressable, so the policy cannot be written from here.",
       footer: "v{version} · pid {pid}",
       lastAt: "Last retry",
@@ -281,7 +294,7 @@ window.__ModuleLoader__.load({
       nowTitle: "Now",
       nowEmpty: "No request is waiting to retry.",
       nowPausedEmpty: "No wait in flight. New retries are paused.",
-      nowHint: "A request is held here until its delay elapses.",
+      nowHint: "Held until the delay elapses.",
       waitLeft: "{time} left",
       waitDue: "due now",
       waitProgress: "Waited {done} of {total}",
@@ -318,19 +331,23 @@ window.__ModuleLoader__.load({
       kpiRecovered: "Recovered",
       statScheduled: "Scheduled",
       statPerformed: "Performed",
+      statRetried: "Retried",
+      statRecovered: "Recovered",
+      statDeclined: "Not retried",
+      statWaiting: "Waiting",
       kpiPerformed: "Performed",
       kpiWaiting: "Waiting",
       kpiDeclined: "Not retried",
       kpiSecondary: "{skipped} skipped · {cancelled} cancelled",
       chartSparkTitle: "Retries in the last 60 minutes",
-      chartSparkHint: "Each bucket is five minutes.",
+      chartSparkHint: "5-minute bars",
       chartSparkEmpty: "No retry in the last 60 minutes.",
       chartSparkSummary: "{n} retries · peak {peak} per 5 min",
       chartDelayTitle: "Delay distribution",
-      chartDelayHint: "How long each scheduled wait was, in seconds.",
+      chartDelayHint: "By wait length",
       chartDelayEmpty: "No delay has been scheduled yet.",
       chartDeclinesTitle: "Not retried, by reason",
-      chartDeclinesHint: "The decision this plugin made, since the process started.",
+      chartDeclinesHint: "By reason",
       chartDeclinesEmpty: "No failure has been declined yet.",
       recentTitle: "Recent retries",
       recentHint: "Newest first.",
@@ -344,7 +361,7 @@ window.__ModuleLoader__.load({
       referenceHint: "Earlier recovery layers get the first word; this plugin handles what nobody recovered.",
 
       ladderTitle: "Effective retry ladder",
-      ladderHint: "Earlier layers get the first word. This plugin only handles what nobody recovered.",
+      ladderHint: "Only failures no earlier layer recovered.",
       ladderLocal: "This plugin's ladder",
       ladderLocalEmpty: "The host reported no local ladder steps.",
       ladderProviders: "Provider retry policies",
@@ -361,7 +378,6 @@ window.__ModuleLoader__.load({
       breakdownEmpty: "Nothing has been retried since this process started.",
 
       sessionsTitle: "Sessions",
-      sessionsHint: "Pick a session to see its budget, chain and history. The detail polls every 1.5 s.",
       sessionsSearch: "Search sessions",
       sessionsSearchPlaceholder: "Session id, code or provider",
       sessionsEmptyTitle: "No retried session yet",
@@ -385,14 +401,13 @@ window.__ModuleLoader__.load({
       sessionChainTurnAttempts: "{n} this turn",
       sessionRecent: "Recent retries",
       sessionDeclines: "Not retried",
-      sessionNoWait: "No wait in flight.",
+      sessionNoWait: "No waits.",
       sessionNoActivity: "No retry in this session yet.",
       sessionSummary: "{scheduled} scheduled · {recovered} recovered · {declined} declined",
       sessionUpdated: "updated {time} ago",
       sessionEmptyDetail: "This session has no retry activity in the current window.",
 
       policyTitle: "Policy",
-      policyHint: "Writes to this profile's patch layer. Values survive a restart.",
       policyDirtyHint: "Apply to write these values into the profile.",
       policyStale: "The host is unreachable; reconnect before applying.",
       saveBarLabel: "Policy changes",
@@ -406,7 +421,6 @@ window.__ModuleLoader__.load({
       saveFailed: "The host rejected the change",
       disabledNotice: "Retry is off. Failures go straight back to the agent loop.",
       presetsTitle: "Start from a preset",
-      presetsHint: "A preset only edits the draft; Apply writes it.",
       presetSafe: "Safe",
       presetBalanced: "Balanced",
       presetUnlimited: "Unlimited",
@@ -414,7 +428,7 @@ window.__ModuleLoader__.load({
       presetBalancedHint: "No per-step limit, 40 per turn, no wait limit",
       presetUnlimitedHint: "No attempt, turn or time limit",
       presetCustom: "Custom",
-      presetDiff: "Changed: {diff}",
+      presetDiff: "{n} settings change",
       presetDiffNone: "Matches the draft",
       presetUse: "Use this preset",
       sectionBasics: "Basics",
@@ -430,15 +444,15 @@ window.__ModuleLoader__.load({
       jitter: "Jitter",
       jitterHint: "Randomization per delay, as a share of the nominal value.",
       withoutPolicy: "Retry without a provider policy",
-      withoutPolicyHint: "Also retry when the serving adapter published no retryPolicy.",
+      withoutPolicyHint: "Also retry when the provider has no retryPolicy.",
       classify: "Classify by failure message",
-      classifyHint: "Judge an unfamiliar code by what its message says — rate limit, timeout, invalid argument — instead of declining it outright.",
+      classifyHint: "Unknown codes are judged by message evidence.",
       recordEvents: "Record session events",
-      recordEventsHint: "Append llm/retry and llm/retry-started so the chat surface shows the chain.",
+      recordEventsHint: "Writes llm/retry events for the chat chain.",
       log: "Write the plugin log",
       logHint: "Log every scheduled and declined retry to the host log for later diagnosis.",
       markerFile: "Marker file",
-      markerFileHint: "Optional absolute path. On mount, writes one JSON line describing the active policy.",
+      markerFileHint: "Absolute path. One policy line per mount.",
       markerFilePlaceholder: "/var/log/unlimited-retry.log",
       markerFileRelative: "Enter an absolute path, or leave the field empty.",
       retryAll: "Retry every code",
@@ -446,12 +460,12 @@ window.__ModuleLoader__.load({
       retryAllNote: "Every code is eligible. A code nobody classified can then retry until the turn ceiling.",
       retryNone: "Nothing is retried by code: only message evidence and the status code can start a retry.",
       retryCodes: "Retry codes",
-      retryCodesHint: "Codes that may retry. Remove the last one to stop retrying by code alone; message evidence still applies.",
+      retryCodesHint: "Empty means no code-based retries. Message evidence still applies.",
       retryCodesPlaceholder: "e.g. EMPTY_RESPONSE",
       turnCap: "Per-turn retry limit",
-      turnCapHint: "Hard stop across all steps of one turn. The step ladder restarts each step, so this is what stops a fault that survives every step.",
+      turnCapHint: "All steps in one turn.",
       timeCap: "Per-turn wait budget",
-      timeCapHint: "Total time this plugin may spend waiting within one turn. Empty means no limit.",
+      timeCapHint: "Total wait per turn. Empty means no limit.",
       excludeTitle: "Terminal codes (never retried)",
       excludeHint: "Failures with these codes are left to the loop instead of retried.",
       excludeEmpty: "No extra exclusions: the retry set alone decides what is retried.",
@@ -467,7 +481,7 @@ window.__ModuleLoader__.load({
       excludeDuplicate: "{code} is already listed.",
       dirtyCount: "{n} fields",
       importExportTitle: "Policy JSON",
-      importExportHint: "Share one policy as JSON, or paste one. Import validates keys and ranges before it edits the draft.",
+      importExportHint: "Import validates before writing the draft.",
       exportPolicy: "Export JSON",
       importPolicy: "Import JSON",
       importTitle: "Import policy JSON",
@@ -486,7 +500,6 @@ window.__ModuleLoader__.load({
       exportFailed: "The browser did not allow the download.",
 
       diagTitle: "Diagnostics",
-      diagHint: "What a maintainer needs to explain a decision without guessing from the log.",
       supportTitle: "Support summary",
       supportHint: "A self-contained report; copy it into an issue.",
       copyBundle: "Copy support bundle",
@@ -500,7 +513,6 @@ window.__ModuleLoader__.load({
       bundleFeedError: "error",
       bundleFeedLoading: "loading",
       envTitle: "Environment",
-      envHint: "From GET /unlimited-retry/diagnostics.",
       envEmpty: "No environment loaded yet.",
       envLoading: "Reading environment…",
       envError: "The host did not answer the diagnostics request.",
@@ -540,7 +552,7 @@ window.__ModuleLoader__.load({
       capSimulate: "Simulator",
       capControl: "Pause and retry-now",
       diagJsonTitle: "Raw diagnostics JSON",
-      diagJsonHint: "The exact payload /unlimited-retry/diagnostics returns, including environment and snapshot.",
+      diagJsonHint: "Raw /unlimited-retry/diagnostics.",
       diagLoad: "Load diagnostics",
       diagReload: "Reload",
       diagCopy: "Copy",
@@ -555,7 +567,7 @@ window.__ModuleLoader__.load({
       diagRedactHint: "Paths are redacted in the support bundle, not in this raw payload.",
 
       simTitle: "Try this policy",
-      simHint: "Run one synthetic failure through the saved policy. It changes no counters or waits.",
+      simHint: "Does not change counters or waits.",
       simDirtyHint: "Simulation always uses the saved policy; unsaved edits are not included.",
       simFillLatest: "Use the latest decline",
       simNoDecline: "No recent decline to copy.",
@@ -619,16 +631,16 @@ window.__ModuleLoader__.load({
       outcomeDeclined: "declined",
       outcomeAborted: "aborted",
       declinesTitle: "Not retried",
-      declinesHint: "Every failure this plugin declined, with the reason. A silent decline is indistinguishable from a broken plugin, so every one is listed.",
+      declinesHint: "Newest first.",
       declinesEmpty: "No failure has been declined since this process started.",
       declinesByReasonTitle: "Not retried, by reason",
-      declinesByReasonHint: "The decision the policy made, not the provider error.",
+      declinesByReasonHint: "Policy decisions.",
       declinesByReasonEmpty: "No decline in this window.",
       retryThisCode: "Retry this code",
       retryThisCodeHint: "Adds the code to the draft; apply it in Policy.",
       addedToRetryCodes: "{code} added to the retry set. Apply in Policy to save it.",
       alreadyRetryCode: "{code} is already in the retry set.",
-      cannotRetryCode: "{code} is excluded or a cancellation; adjust the retry set in Policy first.",
+      cannotRetryCode: "Allow {code} in Policy first.",
       countersTitle: "Counters",
       countersHint: "Counters survive plugin reloads and reset with the process.",
       reset: "Reset counters",
@@ -671,6 +683,7 @@ window.__ModuleLoader__.load({
       dockRetryNow: "Retry now",
       dockPause: "Pause",
       dockResume: "Resume",
+      dockHide: "Hide this banner",
       dockRemaining: "{n} left",
       dockLeft: "left",
       waitEnded: "A retry wait ended.",
@@ -680,8 +693,11 @@ window.__ModuleLoader__.load({
     const zh = {
       nav: "重试",
       sessionSection: "重试",
+      displayTitle: "显示（本机）",
+      displayDock: "输入框横幅",
+      displayPanel: "会话面板分区",
+      presetsHint: "预设只改草稿。",
       title: "模型请求重试",
-      subtitle: "对其他恢复层都没有接手的请求，做有预算的持续重试。",
       tabsLabel: "面板分区",
       tabOverview: "总览",
       tabSessions: "会话",
@@ -704,7 +720,7 @@ window.__ModuleLoader__.load({
       updatedJustNow: "刚刚更新",
       updatedAgo: "更新于 {time}前",
       staleFor: "上次成功轮询在 {time}前。",
-      staleBody: "当前显示最后一次成功的快照；宿主恢复前，控制按钮保持禁用。",
+      staleBody: "显示上次快照；控制已禁用。",
       refresh: "刷新",
       refreshing: "刷新中…",
       working: "处理中…",
@@ -712,7 +728,7 @@ window.__ModuleLoader__.load({
       resume: "恢复重试",
       pauseDone: "新的重试已暂停。",
       resumeDone: "重试已恢复。",
-      pausedHint: "新的重试已在全进程范围暂停；已在倒计时的等待会继续走完。",
+      pausedHint: "新重试已暂停；等待中的重试仍会继续。",
       pausedSince: "暂停于 {time} · 还有 {n} 个等待在倒计时。",
       controlFailed: "宿主端没有接受这次控制请求。",
       controlOffline: "宿主暂不可达。",
@@ -720,12 +736,12 @@ window.__ModuleLoader__.load({
       dismiss: "关闭通知",
       close: "关闭",
       loadingBody: "正在读取重试状态…",
-      loadingSlow: "仍在等待宿主响应：插件可能已停用，或当前页面由另一个进程提供。",
-      unreachable: "宿主端没有响应：插件可能已停用，或当前页面由另一个进程提供。",
+      loadingSlow: "仍在等待宿主响应。",
+      unreachable: "宿主端没有响应。",
       unreachableStep1: "确认当前 profile 已启用 unlimited-retry 插件。",
       unreachableStep2: "确认页面和 agent 运行在同一个进程里。",
       unreachableStep3: "检查宿主日志里是否有挂载或路由错误。",
-      readOnly: "当前组合没有 configEditor，因此这里只能查看策略。",
+      readOnly: "这里没有 config editor，策略只读。",
       noRow: "插件行不可寻址，无法从这里写入策略。",
       footer: "v{version} · pid {pid}",
       lastAt: "最近一次",
@@ -755,7 +771,7 @@ window.__ModuleLoader__.load({
       nowTitle: "现在",
       nowEmpty: "当前没有等待中的重试。",
       nowPausedEmpty: "当前没有等待；新的重试已暂停。",
-      nowHint: "请求会在这里挂起，直到延迟结束再重发。",
+      nowHint: "等到延迟结束再重发。",
       waitLeft: "剩余 {time}",
       waitDue: "已到点",
       waitProgress: "已等待 {done} / 共 {total}",
@@ -792,19 +808,23 @@ window.__ModuleLoader__.load({
       kpiRecovered: "已恢复",
       statScheduled: "已排期",
       statPerformed: "已重发",
+      statRetried: "重试",
+      statRecovered: "恢复",
+      statDeclined: "未重试",
+      statWaiting: "等待",
       kpiPerformed: "已重发",
       kpiWaiting: "等待中",
       kpiDeclined: "未重试的失败",
       kpiSecondary: "跳过 {skipped} · 取消 {cancelled}",
       chartSparkTitle: "最近 60 分钟的重试",
-      chartSparkHint: "每个柱是 5 分钟。",
+      chartSparkHint: "每柱 5 分钟",
       chartSparkEmpty: "最近 60 分钟没有重试。",
       chartSparkSummary: "共 {n} 次 · 峰值 {peak} 次/5 分钟",
       chartDelayTitle: "延迟分布",
-      chartDelayHint: "每次排期的等待时长（秒）。",
+      chartDelayHint: "按等待时长分桶",
       chartDelayEmpty: "还没有排期过任何延迟。",
       chartDeclinesTitle: "未重试的失败 · 按原因",
-      chartDeclinesHint: "本进程启动以来，本插件做出的决定。",
+      chartDeclinesHint: "按原因分桶",
       chartDeclinesEmpty: "还没有拒绝过任何失败。",
       recentTitle: "最近重试",
       recentHint: "最新在前。",
@@ -818,7 +838,7 @@ window.__ModuleLoader__.load({
       referenceHint: "越靠前的恢复层越先决定，本插件只处理没人接手的失败。",
 
       ladderTitle: "实际重试顺序",
-      ladderHint: "越靠前的恢复层越先决定，本插件只处理没人接手的失败。",
+      ladderHint: "只处理前面几层没接手的失败。",
       ladderLocal: "本插件的阶梯",
       ladderLocalEmpty: "宿主端没有返回本地阶梯。",
       ladderProviders: "Provider 重试策略",
@@ -835,7 +855,6 @@ window.__ModuleLoader__.load({
       breakdownEmpty: "本进程启动以来还没有发生重试。",
 
       sessionsTitle: "会话",
-      sessionsHint: "选择一个会话，查看本会话的预算、链路和记录；详情每 1.5 秒轮询一次。",
       sessionsSearch: "搜索会话",
       sessionsSearchPlaceholder: "会话 id、错误码或 Provider",
       sessionsEmptyTitle: "还没有重试过的会话",
@@ -859,14 +878,13 @@ window.__ModuleLoader__.load({
       sessionChainTurnAttempts: "本轮 {n} 次",
       sessionRecent: "最近重试",
       sessionDeclines: "未重试的失败",
-      sessionNoWait: "当前没有等待中的重试。",
+      sessionNoWait: "无等待",
       sessionNoActivity: "本会话还没有发生重试。",
       sessionSummary: "{scheduled} 次排期 · {recovered} 次恢复 · {declined} 次未重试",
       sessionUpdated: "更新于 {time}前",
       sessionEmptyDetail: "当前时间窗内该会话没有重试活动。",
 
       policyTitle: "策略",
-      policyHint: "写入当前 profile 的补丁层，重启后仍然生效。",
       policyDirtyHint: "应用后才会写入当前 profile。",
       policyStale: "宿主暂不可达，恢复连接后再应用。",
       saveBarLabel: "策略修改",
@@ -880,7 +898,6 @@ window.__ModuleLoader__.load({
       saveFailed: "宿主端拒绝了这次修改",
       disabledNotice: "重试已关闭，失败会直接交回 Agent 循环。",
       presetsTitle: "从预设开始",
-      presetsHint: "预设只修改草稿，仍需应用才会写入。",
       presetSafe: "温和",
       presetBalanced: "标准",
       presetUnlimited: "激进",
@@ -888,7 +905,7 @@ window.__ModuleLoader__.load({
       presetBalancedHint: "单步不限、每轮 40 次、等待不限",
       presetUnlimitedHint: "单步、每轮、等待都不限",
       presetCustom: "自定义",
-      presetDiff: "变化：{diff}",
+      presetDiff: "改动 {n} 项",
       presetDiffNone: "与当前草稿一致",
       presetUse: "使用这个预设",
       sectionBasics: "基础",
@@ -904,15 +921,15 @@ window.__ModuleLoader__.load({
       jitter: "抖动",
       jitterHint: "每次延迟围绕基准值的随机浮动比例。",
       withoutPolicy: "无 provider 策略时也重试",
-      withoutPolicyHint: "当 provider 适配器没有发布 retryPolicy 时同样重试。",
+      withoutPolicyHint: "provider 没有 retryPolicy 时也重试。",
       classify: "按错误信息分类",
-      classifyHint: "陌生错误码按信息内容判断（限流、超时、参数非法），而不是一律拒掉。",
+      classifyHint: "陌生错误码按消息证据判断。",
       recordEvents: "写入会话事件",
-      recordEventsHint: "追加 llm/retry 与 llm/retry-started，聊天界面才会显示重试链路。",
+      recordEventsHint: "写入 llm/retry 事件，供聊天链路显示。",
       log: "写入插件日志",
       logHint: "把每次排期和拒绝的重试都写进宿主日志，便于事后排查。",
       markerFile: "标记文件",
-      markerFileHint: "可选的绝对路径。插件挂载时写入一行描述当前策略的 JSON。",
+      markerFileHint: "绝对路径；每次挂载写一行策略快照。",
       markerFilePlaceholder: "/var/log/unlimited-retry.log",
       markerFileRelative: "请填绝对路径，或留空。",
       retryAll: "重试所有错误码",
@@ -920,12 +937,12 @@ window.__ModuleLoader__.load({
       retryAllNote: "所有错误码都可重试。未能归类的码会一直重试到本轮上限。",
       retryNone: "不按错误码重试：只有消息证据和状态码能触发重试。",
       retryCodes: "可重试错误码",
-      retryCodesHint: "允许重试的错误码。移除最后一个后就不再按码重试；消息证据仍然有效。",
+      retryCodesHint: "清空后不再按码重试；消息证据仍然有效。",
       retryCodesPlaceholder: "例如 EMPTY_RESPONSE",
       turnCap: "每轮次数上限",
-      turnCapHint: "同一轮内所有步骤合计的硬上限。阶梯每步都会重置，所以这才是挡住「跨步骤持续失败」的那道闸。",
+      turnCapHint: "同一轮所有步骤合计。",
       timeCap: "每轮等待预算",
-      timeCapHint: "同一轮内本插件最多花在等待上的总时长。留空表示不设上限。",
+      timeCapHint: "同一轮等待总时长；留空不限。",
       excludeTitle: "终止码（不重试）",
       excludeHint: "命中这些错误码的失败交回 Agent 循环，不再重试。",
       excludeEmpty: "没有终止错误码：重试集合本身决定哪些会被重试。",
@@ -941,7 +958,7 @@ window.__ModuleLoader__.load({
       excludeDuplicate: "已经包含 {code}。",
       dirtyCount: "{n} 个字段",
       importExportTitle: "策略 JSON",
-      importExportHint: "把策略导出为 JSON 分享，或粘贴一份导入。导入会先校验字段和范围，再修改草稿。",
+      importExportHint: "导入先校验，再写入草稿。",
       exportPolicy: "导出 JSON",
       importPolicy: "导入 JSON",
       importTitle: "导入策略 JSON",
@@ -960,7 +977,6 @@ window.__ModuleLoader__.load({
       exportFailed: "浏览器不允许下载。",
 
       diagTitle: "诊断",
-      diagHint: "交给维护者解释一次决定所需的全部信息，不必再从日志里猜。",
       supportTitle: "支持摘要",
       supportHint: "一份自包含的报告，可直接粘贴进 issue。",
       copyBundle: "复制支持包",
@@ -974,7 +990,6 @@ window.__ModuleLoader__.load({
       bundleFeedError: "错误",
       bundleFeedLoading: "读取中",
       envTitle: "环境",
-      envHint: "来自 GET /unlimited-retry/diagnostics。",
       envEmpty: "还没有读取环境信息。",
       envLoading: "正在读取环境…",
       envError: "宿主端没有响应诊断请求。",
@@ -1014,7 +1029,7 @@ window.__ModuleLoader__.load({
       capSimulate: "模拟器",
       capControl: "暂停与立即重试",
       diagJsonTitle: "原始诊断 JSON",
-      diagJsonHint: "/unlimited-retry/diagnostics 返回的原始内容，包含环境与快照。",
+      diagJsonHint: "原始诊断响应。",
       diagLoad: "加载诊断",
       diagReload: "重新加载",
       diagCopy: "复制",
@@ -1029,7 +1044,7 @@ window.__ModuleLoader__.load({
       diagRedactHint: "支持包会脱敏路径；这里的原始内容不会。",
 
       simTitle: "用这条策略试一次",
-      simHint: "把一个合成的失败喂给已保存的策略；不会改动计数或等待队列。",
+      simHint: "不改计数，不改等待队列。",
       simDirtyHint: "模拟始终使用已保存的策略，未应用的修改不会生效。",
       simFillLatest: "填入最近一次失败",
       simNoDecline: "没有可复制的最近失败。",
@@ -1093,16 +1108,16 @@ window.__ModuleLoader__.load({
       outcomeDeclined: "未重试",
       outcomeAborted: "已中止",
       declinesTitle: "未重试的失败",
-      declinesHint: "本插件决定不重试的失败，按时间倒序，附原因。静默不重试和插件坏掉无法区分，所以每一条都列出来。",
+      declinesHint: "最新在前。",
       declinesEmpty: "本进程启动以来没有拒过任何失败。",
       declinesByReasonTitle: "未重试的失败 · 按原因",
-      declinesByReasonHint: "这里显示策略做出的决定，不是 Provider 的错误。",
+      declinesByReasonHint: "统计策略决定。",
       declinesByReasonEmpty: "当前时间窗内没有拒绝记录。",
       retryThisCode: "重试这个码",
       retryThisCodeHint: "把错误码加入草稿；到策略页应用后生效。",
       addedToRetryCodes: "{code} 已加入可重试集合，前往策略页应用后生效。",
       alreadyRetryCode: "{code} 已经在可重试集合里。",
-      cannotRetryCode: "{code} 在终止列表或是取消；请先在策略页调整可重试集合。",
+      cannotRetryCode: "先在策略页允许 {code}。",
       countersTitle: "计数器",
       countersHint: "计数跨插件重载保留，随进程结束归零。",
       reset: "清零计数",
@@ -1145,6 +1160,7 @@ window.__ModuleLoader__.load({
       dockRetryNow: "立即重试",
       dockPause: "暂停",
       dockResume: "恢复",
+      dockHide: "隐藏此横幅",
       dockRemaining: "剩余 {n}",
       dockLeft: "剩余",
       waitEnded: "有一个重试等待已结束。",
@@ -1719,14 +1735,19 @@ window.__ModuleLoader__.load({
 .duSessionBlock { display: flex; flex-direction: column; gap: 6px; }
 .duSessionBlockTitle { margin: 0; font-size: 11px; line-height: 17px; font-weight: 600; color: var(--dsw-alias-label-secondary);
   text-transform: uppercase; letter-spacing: .04em; }
-.duBudget { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; align-items: center; }
-.duBudgetLabel { font-size: 11px; color: var(--dsw-alias-label-secondary); }
-.duBudgetValue { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--dsw-alias-label-secondary); }
-.duBudgetTrack { grid-column: 1 / -1; height: 4px; border-radius: 999px; background: var(--dsw-alias-border-l2); overflow: hidden; }
+.duBudget { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; align-items: baseline; }
+.duBudget + .duBudget { margin-top: 4px; }
+.duBudgetLabel { font-size: 11px; line-height: 16px; color: var(--dsw-alias-label-secondary); }
+.duBudgetValue { font-size: 11px; line-height: 16px; font-variant-numeric: tabular-nums; color: var(--dsw-alias-label-primary); }
+.duBudgetTrack { grid-column: 1 / -1; height: 3px; border-radius: 999px; background: var(--dsw-alias-border-l2); overflow: hidden; }
 .duBudgetFill { height: 100%; border-radius: 999px; background: var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary)); }
-.duSessionRow { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 6px; align-items: baseline; }
-.duSessionRowCode { font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, monospace); font-size: 11px; overflow-wrap: anywhere; }
-.duSessionRow[data-outcome="recovered"] .duSessionRowCode { color: var(--dsw-alias-state-success-primary); }
+.duSessionRow { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 6px; align-items: baseline; }
+.duSessionRowIndex { font-size: 10px; line-height: 16px; color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }
+.duSessionRowCode { font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, monospace); font-size: 11px; line-height: 16px; overflow-wrap: anywhere; }
+.duSessionOutcome { font-size: 10px; line-height: 16px; color: var(--dsw-alias-label-secondary); white-space: nowrap; }
+.duSessionOutcome[data-outcome="recovered"] { color: var(--dsw-alias-state-success-primary); }
+.duSessionOutcome[data-outcome="declined"] { color: var(--dsw-alias-state-error-primary); }
+.duSessionChain { font-size: 10px; line-height: 15px; color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .duSessionEmpty { color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 17px; }
 
 .duPolicy { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: 720px; min-width: 0; }
@@ -1784,15 +1805,17 @@ window.__ModuleLoader__.load({
   color: var(--dsw-alias-label-primary); width: 100%; min-height: 92px; resize: vertical; }
 .duTextarea:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary)); outline-offset: 1px; }
 
-.duSwitch { appearance: none; position: relative; width: 44px; height: 32px; flex: none; padding: 0;
-  border-radius: 999px; border: 1px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-layer-2); cursor: pointer;
+.duSwitch { appearance: none; position: relative; width: 36px; height: 20px; flex: none; padding: 0;
+  border-radius: 999px; border: 1px solid var(--dsw-alias-border-l3, var(--dsw-alias-border-l2));
+  background: var(--dsw-alias-bg-layer-3, var(--dsw-alias-bg-layer-2)); cursor: pointer;
   transition: background .16s ease, border-color .16s ease; }
-.duSwitch[aria-checked="true"] { background: var(--dsw-alias-brand-primary); border-color: var(--dsw-alias-brand-primary); }
+.duSwitch[aria-checked="true"] { background: var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary));
+  border-color: transparent; }
 .duSwitch:disabled { opacity: .5; cursor: not-allowed; }
 .duSwitch:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary)); outline-offset: 2px; }
-.duSwitch::after { content: ""; position: absolute; top: 50%; left: 4px; width: 22px; height: 22px;
-  border-radius: 50%; background: var(--dsw-alias-bg-base); transform: translateY(-50%); transition: left .16s ease; }
+.duSwitch::after { content: ""; position: absolute; top: 50%; left: 2px; width: 16px; height: 16px;
+  border-radius: 50%; background: var(--dsw-alias-bg-base); box-shadow: 0 1px 2px color-mix(in srgb, var(--dsw-alias-label-primary) 24%, transparent);
+  transform: translateY(-50%); transition: left .16s ease; }
 .duSwitch[aria-checked="true"]::after { left: 18px; }
 
 .duChips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -1909,42 +1932,54 @@ window.__ModuleLoader__.load({
 .duModalBody { font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary); }
 .duModalFooter { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 
-/* Session surfaces: a 44px banner above the composer and the compact
-   Session-panel section. They share the same palette as the settings page. */
-.duInputDock { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0;
-  height: 44px; padding: 0 10px 3px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 10px;
+/* Session surfaces: a compact banner above the composer and the Session-panel
+   section. One progress bar per banner; budgets stay text, not three mini bars. */
+.duInputDock { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start; gap: 4px 12px; width: 100%; min-width: 0; min-height: 50px;
+  padding: 7px 10px 9px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 10px;
   background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary);
   font-size: 12px; line-height: 18px; box-sizing: border-box; overflow: hidden; }
 .duInputDock[data-paused="true"] { border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 35%, var(--dsw-alias-border-l2)); }
-.duDockBody { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; flex-wrap: nowrap; }
+.duDockMain { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.duDockTop { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .duDockDot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--dsw-alias-state-warn-primary); }
 .duDockDot[data-paused="true"] { background: var(--dsw-alias-label-secondary); }
 .duDockTitle { font-weight: 600; flex: none; }
-.duDockMeta { color: var(--dsw-alias-label-secondary); font-size: 11px; overflow-wrap: anywhere;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.duDockTime { font-variant-numeric: tabular-nums; font-weight: 600; margin-left: auto; flex: none; }
-.duDockMeters { display: flex; align-items: center; gap: 8px; flex: 2 1 220px; min-width: 0; }
-.duDockMeter { display: flex; flex-direction: column; gap: 2px; flex: 1 1 0; min-width: 0; }
-.duDockMeterHead { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; min-width: 0; }
-.duDockMeterLabel { font-size: 9px; line-height: 12px; color: var(--dsw-alias-label-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.duDockMeterValue { font-size: 9px; line-height: 12px; color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.duDockMeterTrack { display: block; height: 2px; border-radius: 999px; background: var(--dsw-alias-border-l2); overflow: hidden; }
-.duDockMeterFill { display: block; height: 100%; border-radius: 999px; background: var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary)); }
-.duDockActions { display: flex; align-items: center; gap: 4px; flex: none; }
-.duDockActions .duBtn { min-height: 32px; padding: 0 8px; font-size: 11px; }
-.duDockBar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--dsw-alias-border-l2); }
+.duDockMeta { color: var(--dsw-alias-label-secondary); font-size: 11px; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.duDockTime { margin-left: auto; flex: none; font-variant-numeric: tabular-nums;
+  font-size: 12px; font-weight: 600; color: var(--dsw-alias-label-primary); }
+.duDockSub { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--dsw-alias-label-secondary);
+  font-size: 10px; line-height: 14px; }
+.duDockBudget { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-variant-numeric: tabular-nums; }
+.duDockActions { display: flex; align-items: center; gap: 4px; flex: none; align-self: center; }
+.duDockActions .duBtn { min-height: 28px; padding: 0 9px; font-size: 11px; }
+.duIconBtn { appearance: none; display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent;
+  color: var(--dsw-alias-label-secondary); font: inherit; font-size: 15px; line-height: 1; cursor: pointer; }
+.duIconBtn:hover { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); }
+.duIconBtn:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary)); outline-offset: 1px; }
+.duDockBar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--dsw-alias-border-l2); }
 .duDockFill { height: 100%; background: var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary)); }
 .duDockFill[data-paused="true"] { background: var(--dsw-alias-label-secondary); }
 @media (max-width: 560px) {
   .duDockMeta[data-secondary="true"] { display: none; }
-  .duDockMeterLabel { display: none; }
-  .duDockMeterValue { font-size: 10px; }
+  .duInputDock { gap: 3px 8px; }
+  .duDockSub { font-size: 10px; }
   .duDockActions { gap: 2px; }
+  .duDockActions .duBtn { padding: 0 7px; }
 }
 
-.duSession { display: flex; flex-direction: column; gap: 10px; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-primary); }
-.duSessionHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.duSessionCounts { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.duSession { display: flex; flex-direction: column; gap: 12px; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-primary); }
+.duSessionStats { display: grid; grid-template-columns: repeat(auto-fit, minmax(54px, 1fr)); gap: 8px; }
+.duSessionStat { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.duSessionStatValue { font-size: 16px; line-height: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.duSessionStatLabel { font-size: 10px; line-height: 14px; color: var(--dsw-alias-label-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.duSessionStat[data-tone="success"] .duSessionStatValue { color: var(--dsw-alias-state-success-primary); }
+.duSessionStat[data-tone="warn"] .duSessionStatValue { color: var(--dsw-alias-state-warn-primary); }
+.duSessionStat[data-tone="error"] .duSessionStatValue { color: var(--dsw-alias-state-error-primary); }
+.duSessionPaused { color: var(--dsw-alias-state-warn-primary); font-size: 11px; line-height: 16px; }
 .duSessionMeta { color: var(--dsw-alias-label-secondary); font-size: 11px; overflow-wrap: anywhere; }
 .duSessionBlockTitle { margin: 0; }
 
@@ -2758,7 +2793,6 @@ window.__ModuleLoader__.load({
             h(Pill, { key: "run", tone: runTone }, runLabel),
             dirty ? h(Pill, { key: "dirty", tone: "dirty" }, t("unsaved")) : null,
           ),
-          h("div", { className: "duSub" }, t("subtitle")),
           h("div", { className: "duHeadMeta" },
             h(UpdatedAgo, { key: "updated", t, fmt, fetchedAt }),
             connection === "stale"
@@ -2843,32 +2877,21 @@ window.__ModuleLoader__.load({
     // ---------------------------------------------------------------------
     // Budget meters and wait rows
     // ---------------------------------------------------------------------
-    /**
-     * One budget meter. `max === null` means the dimension is unbounded; the
-     * bar stays empty and the value reads "No limit" instead of inventing one.
-     */
+    /** A budget row. Unlimited dimensions have no bar. */
     function BudgetMeter({ label, value, percent, unlimited, t }) {
-      return h("div", { className: "duBudget" }, [
+      return h("div", { className: "duBudget", "data-unlimited": unlimited ? "true" : "false" }, [
         h("span", { key: "label", className: "duBudgetLabel" }, label),
         h("span", { key: "value", className: "duBudgetValue" }, value),
-        unlimited
-          ? h("div", {
-              key: "track",
-              className: "duBudgetTrack",
-              role: "progressbar",
-              "aria-label": label,
-              "aria-valuetext": t("unlimited"),
-            }, h("div", { className: "duBudgetFill", style: { width: "0%" } }))
-          : h("div", {
-              key: "track",
-              className: "duBudgetTrack",
-              role: "progressbar",
-              "aria-label": label,
-              "aria-valuemin": 0,
-              "aria-valuemax": 100,
-              "aria-valuenow": Math.round(percent),
-              "aria-valuetext": value,
-            }, h("div", { className: "duBudgetFill", style: { width: `${percent}%` } })),
+        unlimited ? null : h("div", {
+          key: "track",
+          className: "duBudgetTrack",
+          role: "progressbar",
+          "aria-label": label,
+          "aria-valuemin": 0,
+          "aria-valuemax": 100,
+          "aria-valuenow": Math.round(percent),
+          "aria-valuetext": value,
+        }, h("div", { className: "duBudgetFill", style: { width: `${percent}%` } })),
       ]);
     }
 
@@ -3485,10 +3508,6 @@ window.__ModuleLoader__.load({
       const searchId = `${uid}-session-search`;
 
       return h("div", { className: "duStack" },
-        h("div", { className: "duIntro" },
-          h("h2", { className: "duPageTitle" }, t("sessionsTitle")),
-          h("p", { className: "duPageHint" }, t("sessionsHint")),
-        ),
         h("div", { className: "duSessionsGrid" },
           h("div", { className: "duSessionListPanel" },
             h("div", { className: "duSearchRow" },
@@ -3776,21 +3795,10 @@ window.__ModuleLoader__.load({
     function presetDiffText(config, preset, t, fmt) {
       const body = configBody(config);
       const parts = [];
-      const compare = (key, labelKey, format) => {
-        const current = body[key];
-        const next = preset.config[key];
-        if (JSON.stringify(current) === JSON.stringify(next)) return;
-        const currentText = current === null || current === undefined ? t("unlimited") : format(current);
-        const nextText = next === null || next === undefined ? t("unlimited") : format(next);
-        parts.push(`${t(labelKey)} ${currentText} → ${nextText}`);
-      };
-      compare("maxAttempts", "maxAttempts", (value) => `${fmt.count(value)} ${t("unitTimes")}`);
-      compare("maxRetriesPerTurn", "turnCap", (value) => `${fmt.count(value)} ${t("unitTimes")}`);
-      compare("maxRetryTimePerTurnMs", "timeCap", (value) => fmt.duration(value));
-      compare("initialDelayMs", "initialDelay", (value) => fmt.duration(value));
-      compare("maxDelayMs", "maxDelay", (value) => fmt.duration(value));
-      compare("jitterRatio", "jitter", (value) => `${Math.round(Number(value) * 100)}%`);
-      return parts.length === 0 ? t("presetDiffNone") : fmt.fill(t("presetDiff"), { diff: parts.join(" · ") });
+      const changed = (key) => JSON.stringify(body[key]) !== JSON.stringify(preset.config[key]);
+      const count = ["maxAttempts", "maxRetriesPerTurn", "maxRetryTimePerTurnMs", "initialDelayMs", "maxDelayMs", "jitterRatio"]
+        .filter(changed).length;
+      return count === 0 ? t("presetDiffNone") : fmt.fill(t("presetDiff"), { n: fmt.count(count) });
     }
 
     function PolicyTab(props) {
@@ -3798,7 +3806,7 @@ window.__ModuleLoader__.load({
         t, fmt, config, dirty, writable, pending, markerInvalid, stale,
         knownCodes, recommendedExclude, alwaysTerminal,
         onPatch, onDiscard, onSave, onAnnounce, saveFocus,
-        outcome, onDismissOutcome,
+        outcome, onDismissOutcome, display, onDisplayChange,
       } = props;
       const uid = React.useId();
       const disabled = !writable || pending !== null || stale;
@@ -3900,11 +3908,6 @@ window.__ModuleLoader__.load({
       };
 
       return h("div", { className: "duPolicy" },
-        h("div", { className: "duIntro" },
-          h("h2", { className: "duPageTitle" }, t("policyTitle")),
-          h("p", { className: "duPageHint" }, t("policyHint")),
-        ),
-
         h("div", { key: "savebar", className: "duSaveBar", role: "group", "aria-label": t("saveBarLabel") },
           h("div", {
             ref: statusRef,
@@ -3937,6 +3940,25 @@ window.__ModuleLoader__.load({
               onDismiss: onDismissOutcome,
               dismissLabel: t("dismiss"),
             }, outcome.text),
+
+        h(Section, { key: "display", title: t("displayTitle") },
+          h("div", { className: "duFields" },
+            h(SwitchField, {
+              key: "dock",
+              id: `${uid}-show-dock`,
+              label: t("displayDock"),
+              checked: display?.dock !== false,
+              onChange: (next) => onDisplayChange("dock", next),
+            }),
+            h(SwitchField, {
+              key: "panel",
+              id: `${uid}-show-panel`,
+              label: t("displayPanel"),
+              checked: display?.panel !== false,
+              onChange: (next) => onDisplayChange("panel", next),
+            }),
+          ),
+        ),
 
         h(Section, { key: "presets", title: t("presetsTitle"), hint: t("presetsHint") },
           h("div", { className: "duPresets" }, PRESETS.map((preset) => h("button", {
@@ -4834,11 +4856,6 @@ window.__ModuleLoader__.load({
       const outcomeValues = ["", "retried", "recovered", "waiting", "skipped", "cancelled", "aborted", "declined"];
 
       return h("div", { className: "duStack" },
-        h("div", { className: "duIntro" },
-          h("h2", { className: "duPageTitle" }, t("activityTitle")),
-          h("p", { className: "duPageHint" }, t("activityHint")),
-        ),
-
         h("div", { className: "duFilterBar", role: "group", "aria-label": t("activityTitle") },
           h("div", { className: "duFilterField" },
             h("label", { htmlFor: `${uid}-window`, className: "duFilterLabel" }, t("windowLabel")),
@@ -4937,7 +4954,6 @@ window.__ModuleLoader__.load({
         h(Section, {
           key: "declines",
           title: t("declinesTitle"),
-          hint: t("declinesHint"),
         }, h(DeclinesActivityTable, {
           t, fmt, rows: declineRows, now,
           retryCodes, retryAllCodes, canEditPolicy, onRetryCode,
@@ -5180,11 +5196,6 @@ window.__ModuleLoader__.load({
           ];
 
       return h("div", { className: "duStack" },
-        h("div", { className: "duIntro" },
-          h("h2", { className: "duPageTitle" }, t("diagTitle")),
-          h("p", { className: "duPageHint" }, t("diagHint")),
-        ),
-
         h(Section, {
           key: "support",
           title: t("supportTitle"),
@@ -5252,7 +5263,7 @@ window.__ModuleLoader__.load({
           ),
         ),
 
-        h(Section, { key: "env", title: t("envTitle"), hint: t("envHint") },
+        h(Section, { key: "env", title: t("envTitle") },
           !diagnosticsAllowed
             ? h("div", { className: "duEmptyLine" }, t("diagUnavailable"))
             : state.status === "error"
@@ -5384,6 +5395,7 @@ window.__ModuleLoader__.load({
       };
       const fmt = React.useMemo(() => makeFormat(t), [t]);
       const now = useNow(15000);
+      const display = useDisplayPrefs();
 
       const data = snapshot.data ?? null;
       const serverConfig = data !== null && typeof data.config === "object" && data.config !== null ? data.config : null;
@@ -5629,6 +5641,8 @@ window.__ModuleLoader__.load({
           alwaysTerminal: codes.alwaysTerminal,
           declines: Array.isArray(stats.declines) ? stats.declines : [],
           simulateAllowed,
+          display,
+          onDisplayChange: setDisplayPref,
           onPatch: (changes) => {
             setOutcome(null);
             draftState.patch(changes);
@@ -5734,6 +5748,7 @@ window.__ModuleLoader__.load({
     // ---------------------------------------------------------------------
     function RetryInputDock(props) {
       const { t, feed } = props;
+      const display = useDisplayPrefs();
       const state = useFeedState(props, feed, "useSessionFeed");
       const fmt = React.useMemo(() => makeFormat(t), [t]);
       const now = useNow(1000);
@@ -5746,6 +5761,7 @@ window.__ModuleLoader__.load({
         return () => feed.stop();
       }, [feed]);
 
+      if (display?.dock === false) return null;
       const data = state?.data ?? null;
       const session = sessionOf(data);
       const runtime = runtimeOf(data);
@@ -5775,6 +5791,10 @@ window.__ModuleLoader__.load({
       };
 
       const budgetRows = sessionBudgets(session, t, fmt);
+      const budgetText = budgetRows.map((row, index) => {
+        const label = [t("dockBudgetStep"), t("dockBudgetTurn"), t("dockBudgetWait")][index] ?? row.label;
+        return `${label} ${row.value}`;
+      }).join(" · ");
 
       return h(React.Fragment, null,
         h("style", { key: "css" }, CSS),
@@ -5782,37 +5802,22 @@ window.__ModuleLoader__.load({
           className: "duInputDock",
           "data-paused": paused ? "true" : "false",
         }, [
-        h("span", { key: "dot", className: "duDockDot", "data-paused": paused ? "true" : "false", "aria-hidden": "true" }),
-        h("div", { key: "body", className: "duDockBody" }, [
-          h("span", {
-            key: "title",
-            className: "duDockTitle",
-            role: "status",
-            "aria-live": "polite",
-          }, paused ? t("dockPaused") : t("dockRetrying")),
-          first === undefined ? null : h("span", { key: "meta", className: "duDockMeta", "data-secondary": "true" },
-            `${first.code} · ${first.provider} · ${fmt.fill(t("dockAttempt"), { n: first.attempt })}`),
-          waits.length > 1 ? h("span", { key: "more", className: "duDockMeta", "data-secondary": "true" },
-            fmt.fill(t("dockMore"), { n: waits.length - 1 })) : null,
-          h("span", { key: "budget", className: "duDockMeters" }, budgetRows.map((row, index) => h("span", {
-            key: row.label,
-            className: "duDockMeter",
-            role: "group",
-            "aria-label": `${row.label} ${row.value}`,
-            title: `${row.label} ${row.value}`,
-          },
-            h("span", { className: "duDockMeterHead" },
-              h("span", { className: "duDockMeterLabel" },
-                [t("dockBudgetStep"), t("dockBudgetTurn"), t("dockBudgetWait")][index] ?? row.label),
-              h("span", { className: "duDockMeterValue" }, row.value),
-            ),
-            h("span", { className: "duDockMeterTrack", "aria-hidden": "true" },
-              h("span", { className: "duDockMeterFill", style: { width: `${row.unlimited ? 0 : row.percent}%` } }),
-            ),
-          ))),
-          first === undefined
-            ? h("span", { key: "none", className: "duDockMeta" }, t("sessionNoWait"))
-            : h("span", { key: "time", className: "duDockTime", title: t("colRemaining") }, fmt.duration(remaining)),
+        h("div", { key: "main", className: "duDockMain" }, [
+          h("div", { key: "top", className: "duDockTop" }, [
+            h("span", { key: "dot", className: "duDockDot", "data-paused": paused ? "true" : "false", "aria-hidden": "true" }),
+            h("span", {
+              key: "title",
+              className: "duDockTitle",
+              role: "status",
+              "aria-live": "polite",
+            }, paused ? t("dockPaused") : t("dockRetrying")),
+            first === undefined ? null : h("span", { key: "meta", className: "duDockMeta", "data-secondary": "true", title: `${first.code} · ${first.provider}` },
+              `${first.code} · ${first.provider} · ${fmt.fill(t("dockAttempt"), { n: first.attempt })}`),
+            waits.length > 1 ? h("span", { key: "more", className: "duDockMeta", "data-secondary": "true" },
+              fmt.fill(t("dockMore"), { n: waits.length - 1 })) : null,
+            first === undefined ? null : h("span", { key: "time", className: "duDockTime", title: t("colRemaining") }, fmt.duration(remaining)),
+          ]),
+          h("span", { key: "budget", className: "duDockSub", title: budgetText }, budgetText),
         ]),
         error === null ? null : h("span", { key: "error", className: "duSrOnly", role: "alert" }, `${t("controlFailed")} ${error}`),
         h("div", { key: "actions", className: "duDockActions" }, [
@@ -5834,6 +5839,14 @@ window.__ModuleLoader__.load({
             disabled: pending !== null || feedOffline,
             onClick: () => { void control(paused ? "resume" : "pause"); },
           }, paused ? t("dockResume") : t("dockPause")),
+          h("button", {
+            key: "hide",
+            type: "button",
+            className: "duIconBtn",
+            "aria-label": t("dockHide"),
+            title: t("dockHide"),
+            onClick: () => setDisplayPref("dock", false),
+          }, "×"),
         ]),
         h("div", { key: "bar", className: "duDockBar", "aria-hidden": "true" },
           h("div", {
@@ -5845,9 +5858,17 @@ window.__ModuleLoader__.load({
       );
     }
 
+    function SessionStat({ value, label, tone }) {
+      return h("div", { className: "duSessionStat", "data-tone": tone }, [
+        h("span", { key: "value", className: "duSessionStatValue" }, value),
+        h("span", { key: "label", className: "duSessionStatLabel" }, label),
+      ]);
+    }
+
     /** The Session panel's compact retry section. Returning null hides the title too. */
     function RetrySessionSection(props) {
       const { t, feed } = props;
+      const display = useDisplayPrefs();
       const state = useFeedState(props, feed, "useSessionFeed");
       const fmt = React.useMemo(() => makeFormat(t), [t]);
       const [pending, setPending] = React.useState(null);
@@ -5864,6 +5885,7 @@ window.__ModuleLoader__.load({
         return () => feed.stop();
       }, [feed]);
 
+      if (display?.panel === false) return null;
       if (session === null) return null;
       const paused = runtime.paused === true;
       const active = waits.length;
@@ -5900,21 +5922,13 @@ window.__ModuleLoader__.load({
         }, paused ? t("dockPaused") : active > 0 ? t("dockRetrying") : t("sessionNoWait")),
         error === null ? null : h("div", { key: "error", className: "duError", role: "alert" },
           `${t("controlFailed")} ${error}`),
-        h("div", { key: "head", className: "duSessionHead" }, [
-          h("div", { key: "counts", className: "duSessionCounts" }, [
-            h(Tag, { key: "s", tone: "muted" }, `↻ ${session.scheduled ?? 0}`),
-            h(Tag, { key: "performed", tone: "muted" }, `✓ ${session.performed ?? 0}`),
-            active > 0 ? h(Tag, { key: "a", tone: "warn" }, `⏳ ${active}`) : null,
-            (session.declined ?? 0) > 0 ? h(Tag, { key: "d", tone: "muted" }, `× ${session.declined}`) : null,
-            paused ? h(Tag, { key: "paused", tone: "warn" }, t("dockPaused")) : null,
-          ]),
-          h("span", { key: "meta", className: "duSessionMeta" },
-            fmt.fill(t("sessionSummary"), {
-              scheduled: session.scheduled ?? 0,
-              recovered: session.recovered ?? 0,
-              declined: session.declined ?? 0,
-            })),
+        h("div", { key: "stats", className: "duSessionStats" }, [
+          h(SessionStat, { key: "retried", value: fmt.count(session.scheduled ?? 0), label: t("statRetried") }),
+          h(SessionStat, { key: "recovered", value: fmt.count(session.recovered ?? 0), label: t("statRecovered"), tone: "success" }),
+          h(SessionStat, { key: "declined", value: fmt.count(session.declined ?? 0), label: t("statDeclined"), tone: (session.declined ?? 0) > 0 ? "error" : undefined }),
+          active > 0 ? h(SessionStat, { key: "waiting", value: fmt.count(active), label: t("statWaiting"), tone: "warn" }) : null,
         ]),
+        paused ? h("div", { key: "paused", className: "duSessionPaused" }, t("dockPaused")) : null,
         h("div", { key: "budget", className: "duSessionBlock" }, [
           h("h3", { key: "title", className: "duSessionBlockTitle" }, t("sessionBudget")),
           ...sessionBudgets(session, t, fmt).map((row) => h(BudgetMeter, {
@@ -5926,40 +5940,40 @@ window.__ModuleLoader__.load({
             unlimited: row.unlimited,
           })),
         ]),
-        h("div", { key: "waits", className: "duSessionBlock" }, [
+        active === 0 ? null : h("div", { key: "waits", className: "duSessionBlock" }, [
           h("h3", { key: "title", className: "duSessionBlockTitle" }, t("waitsTitle")),
-          ...(waits.length === 0
-            ? [h("div", { key: "empty", className: "duSessionEmpty" }, t("sessionNoWait"))]
-            : [h("ul", { key: "wait-list", className: "duWaitList" },
-                waits.slice(0, 4).map((wait) => h(WaitRow, {
-                  key: wait.id ?? `${wait.attempt}-${wait.code}`,
-                  wait,
-                  now,
-                  t,
-                  fmt,
-                  pending,
-                  controlAllowed: !feedOffline && pending === null,
-                  onRetryNow: (row) => { void control("retry-now", row.id); },
-                  showSession: false,
-                })),
-              )]),
+          h("ul", { key: "wait-list", className: "duWaitList" },
+            waits.slice(0, 4).map((wait) => h(WaitRow, {
+              key: wait.id ?? `${wait.attempt}-${wait.code}`,
+              wait,
+              now,
+              t,
+              fmt,
+              pending,
+              controlAllowed: !feedOffline && pending === null,
+              onRetryNow: (row) => { void control("retry-now", row.id); },
+              showSession: false,
+            })),
+          ),
         ]),
-        h("div", { key: "chain", className: "duSessionMeta" },
-          `${t("sessionChain")}: ${fmt.fill(t("sessionChainValue"), {
-            attempt: fmt.count(chain.attempt ?? 0),
-            turn: chain.turn === null || chain.turn === undefined ? "—" : fmt.count(chain.turn),
-            step: chain.step === null || chain.step === undefined ? "—" : fmt.count(chain.step),
-          })} · ${fmt.fill(t("sessionChainTurnAttempts"), { n: fmt.count(chain.turnAttempts ?? 0) })}`),
+        (chain.attempt ?? 0) > 0 || active > 0
+          ? h("div", { key: "chain", className: "duSessionChain" },
+              `${t("sessionChain")}: ` + fmt.fill(t("sessionChainValue"), {
+                attempt: fmt.count(chain.attempt ?? 0),
+                turn: chain.turn === null || chain.turn === undefined ? "—" : fmt.count(chain.turn),
+                step: chain.step === null || chain.step === undefined ? "—" : fmt.count(chain.step),
+              }) + ` · ${fmt.fill(t("sessionChainTurnAttempts"), { n: fmt.count(chain.turnAttempts ?? 0) })}`)
+          : null,
         recent.length === 0 ? null : h("div", { key: "recent", className: "duSessionBlock" }, [
           h("h3", { key: "title", className: "duSessionBlockTitle" }, t("sessionRecent")),
           ...recent.map((row, index) => h("div", {
             key: `${row.at}-${index}`,
             className: "duSessionRow",
-            "data-outcome": row.outcome,
           }, [
-            h("span", { key: "n", className: "duSessionMeta" }, `#${row.attempt}`),
+            h("span", { key: "n", className: "duSessionRowIndex" }, `#${row.attempt}`),
             h("span", { key: "c", className: "duSessionRowCode" }, `${row.code} · ${row.provider}`),
-            h("span", { key: "d", className: "duSessionMeta" }, `${fmt.duration(row.delayMs)} · ${outcomeText(t, row.outcome)}`),
+            h("span", { key: "o", className: "duSessionOutcome", "data-outcome": row.outcome },
+              `${fmt.duration(row.delayMs)} · ${outcomeText(t, row.outcome)}`),
           ])),
         ]),
         declines.length === 0 ? null : h("div", { key: "declines", className: "duSessionBlock" }, [
@@ -5968,12 +5982,11 @@ window.__ModuleLoader__.load({
             key: `${row.at}-${index}`,
             className: "duSessionRow",
           }, [
-            h("span", { key: "n", className: "duSessionMeta" }, "—"),
+            h("span", { key: "n", className: "duSessionRowIndex" }, "—"),
             h("span", { key: "c", className: "duSessionRowCode" }, row.code),
-            h("span", { key: "r", className: "duSessionMeta" }, reasonText(t, row.reason)),
+            h("span", { key: "r", className: "duSessionOutcome", "data-outcome": "declined" }, reasonText(t, row.reason)),
           ])),
-        ]),
-        ]),
+        ]),        ]),
       );
     }
 

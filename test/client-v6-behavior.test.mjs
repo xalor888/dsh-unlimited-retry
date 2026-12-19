@@ -459,16 +459,13 @@ test("the composer dock renders the active attempt, its budgets, and its control
   assert.match(html, /Retrying/, "the banner names the state");
   assert.match(html, /TRANSPORT · deepseek · attempt 3/, "the attempt line names code, provider and attempt");
   assert.match(html, /data-paused="false"/);
-  // All three budgets are visible; the unbounded one reads as no limit.
-  assert.match(html, /duDockMeter/);
-  assert.match(html, /Step/, "the per-step budget is labelled");
-  assert.match(html, /Turn/, "the per-turn retry budget is labelled");
-  assert.match(html, /Wait/, "the per-turn wait budget is labelled");
+  // One text line carries all three budgets, so the banner stays two rows.
+  assert.match(html, /Step No limit · Turn 4 \/ 40 · Wait 9\.0 s \/ 2\.0 min/);
   assert.match(html, />Retry now</);
   assert.match(html, />Pause</);
-  assert.match(html, /aria-label="Per-step attempts No limit"|aria-label="Per-step attempts [^"]+"/);
   // The countdown is a time, never a raw millisecond count.
   assert.match(html, /duDockTime/);
+  assert.match(html, /duDockBar/, "the single progress bar stays at the bottom edge");
 });
 
 test("the composer dock shows the paused state and hides itself when idle", async () => {
@@ -875,7 +872,7 @@ test("presets only edit the draft; Apply is the only writer", async () => {
   const html = renderPanel(client, { feed: fakeFeed(readyState(sampleSnapshot())), initialTab: "policy" });
   assert.match(html, /Start from a preset/);
   assert.match(html, /A preset only edits the draft/);
-  assert.match(html, /Changed:/);
+  assert.match(html, /\d+ settings change/, "each preset states how many settings it would change");
   assert.match(html, /Custom/);
   assert.match(html, /Apply/);
   assert.equal((html.match(/class="duPreset"/g) ?? []).length, 3);
