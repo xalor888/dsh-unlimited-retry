@@ -131,12 +131,13 @@ jobs:
           cd /tmp/consumer
           node -e "
           const { createRequire } = require('node:module');
+          const { readFileSync } = require('node:fs');
           const req = createRequire('/tmp/consumer/package.json');
           const manifest = req('dsh-unlimited-retry/package.json');
-          if (manifest.version !== '5.0.0') throw new Error('unexpected version ' + manifest.version);
+          const expected = JSON.parse(readFileSync(process.env.GITHUB_WORKSPACE + '/package.json', 'utf8')).version;
+          if (manifest.version !== expected) throw new Error('unexpected version ' + manifest.version + ' (expected ' + expected + ')');
           if (manifest.dsh.bundle.patch !== './cordis.patch.yml') throw new Error('bundle patch missing');
           if (manifest.dsh.client.platform !== 'web') throw new Error('client platform missing');
-          const { readFileSync } = require('node:fs');
           const { dirname, join } = require('node:path');
           const root = dirname(req.resolve('dsh-unlimited-retry/package.json'));
           const patch = readFileSync(join(root, 'cordis.patch.yml'), 'utf8');
