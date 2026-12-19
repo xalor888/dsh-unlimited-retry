@@ -202,11 +202,11 @@ it("the registered state schema round-trips a cell the registry will replay", as
   const session = realishSession("integration-2");
   await fire(app, session);
 
-  // Read the same cell the resume path replays: stateVersion 4 is the
+  // Read the same cell the resume path replays: stateVersion 5 is the
   // persisted form, and the folded value carries the chain coordinates.
   const entry = chainState(root, session);
   assert.ok(entry, "the registered chain state must be readable");
-  assert.equal(entry.meta.stateVersion, 4, "the persisted form the registry replays");
+  assert.equal(entry.meta.stateVersion, 5, "the persisted form the registry replays");
   assert.equal(entry.meta.registered, true);
   assert.equal(entry.meta.error, false);
   assert.equal(typeof entry.value?.attempt, "number");

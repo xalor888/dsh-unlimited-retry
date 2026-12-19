@@ -1,7 +1,7 @@
 {
   "name": "dsh-unlimited-retry",
-  "version": "5.0.0",
-  "description": "Unbounded, policy-aware model-request retry for the DeepSeek Harness 0.3 agent loop, with a live diagnostics panel.",
+  "version": "6.0.0",
+  "description": "Budgeted, session-aware model-request retry for the DeepSeek Harness 0.3 agent loop, with an in-session cockpit and a live diagnostics panel.",
   "keywords": [
     "deepseek",
     "deepseek-harness",
@@ -45,7 +45,8 @@
     "assets/icon-180.png",
     "assets/icon-512.png",
     "assets/screenshot-1.png",
-    "assets/screenshot-2.png"
+    "assets/screenshot-2.png",
+    "assets/screenshot-3.png"
   ],
   "engines": {
     "node": "^24.22.3 || >=26.13.1",
@@ -75,7 +76,11 @@
         "@deepseek-ai/dsh-client-ui-react",
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-slots",
-        "@deepseek-ai/dsh-client-ui-settings-general"
+        "@deepseek-ai/dsh-client-ui-settings-general",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-session-panel",
+        "@deepseek-ai/dsh-client-ui-session",
+        "@deepseek-ai/dsh-client-ui-chat"
       ]
     }
   },

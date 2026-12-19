@@ -399,7 +399,7 @@ test("the stats endpoint reports the live read model", async () => {
   routes.get("/unlimited-retry/stats").handler(fakeRequest("GET"), response.res);
   assert.equal(response.status, 200);
   const body = JSON.parse(response.text());
-  assert.equal(body.schemaVersion, 2, "the read model is the v5 snapshot");
+  assert.equal(body.schemaVersion, 3, "the read model is the v6 snapshot");
   assert.equal(body.plugin.name, "unlimited-retry");
   assert.equal(body.config.maxAttempts, null);
   assert.equal(body.config.maxRetryTimePerTurnMs, null);

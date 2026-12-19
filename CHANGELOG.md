@@ -4,6 +4,160 @@ All notable changes to `dsh-unlimited-retry`. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 semantic versioning.
 
+## [6.0.0] — 2026-12-19
+
+Targets the same DeepSeek Harness line as 5.0.0 (`>=0.3.0-0 <0.4.0-0`, last
+verified against `0.3.0-rc.4`), Node.js `^24.22.3 || >=26.13.1`, and the React 19
+client runtime.
+
+This release is about **where** retry state is shown and **whether the numbers
+are truthful**, not about changing what gets retried. The decision engine,
+failure codes, durable-event ordering, and all 15 config keys are unchanged, so a
+5.x configuration needs no edit.
+
+### Breaking
+
+- **The snapshot schema is now v3** (`schemaVersion: 3`). The change is additive
+  — every version-2 field keeps its name and meaning — but the version number
+  moved because readers should know the document grew. New fields: `sessions[]`
+  (bounded per-session summaries), `session` (the selected session, or `null`),
+  `stats.recovered`, and `stats.delayBuckets`.
+- **The projection state version is 5** (was 4). The registry recomputes the
+  chain from the session log when it reads a cell written by an older version.
+- **The panel was rebuilt** into five tabs plus two in-session surfaces. The
+  simulator moved from Diagnostics to Policy, and the Diagnostics tab now leads
+  with a support bundle. A cached 5.x client keeps rendering against a 6.0.0 host
+  (it only reads fields it knows), but it will not show the Sessions tab, the
+  session cockpit, or the new counters until the page is hard-reloaded.
+
+### Added
+
+- **A session cockpit.** Two new client surfaces read one per-session view:
+  `conversation.input.dock` (a retry banner above the input) and
+  `conversation.session.panel.section` (a Retry section in the Session panel).
+  The banner names the state, the first wait, the other waits, the three budget
+  meters, the remaining delay, and the controls (**Retry now**, **Pause/Resume**).
+  The section carries the session's counters, budgets, waits, chain, recent
+  retries, and declines. Both return `null` when there is nothing to say, so an
+  idle conversation gains no vertical space.
+- **A per-session store** (`src/host/sessions.js`): bounded at 240 sessions, 24
+  retry rows and 12 declines per session, with LRU eviction, per-session
+  counters (`scheduled`, `performed`, `skipped`, `cancelled`, `declined`,
+  `recovered`), last-retry facts, chain state, and a computed `budget`
+  (`remainingAttempts`, `remainingTurnRetries`, `remainingTurnWaitMs`).
+- **`GET /unlimited-retry/stats?sessionId=…`**: the per-session view. The id is
+  validated (1–200 characters, no control characters); an unknown id returns a
+  blank, `known: false` summary instead of an error. The response carries only
+  retry metadata this plugin already holds — never transcript content.
+- **A Sessions tab**: a searchable, active-first list plus a detail pane with
+  budget meters, chain coordinates, waits (with **Retry now**), recent retries,
+  and declines, polled from `?sessionId=` every 1.5 s.
+- **Five tabs**: Overview, Sessions, Policy, Activity, Diagnostics. Tab choice
+  and Activity filters persist in the browser.
+- **Truthful state**: reachability (`Live`, `Stale`, `Unreachable`,
+  `Connecting`) and run state (`Retrying`, `Paused`, `Disabled`, `Idle`,
+  `Unknown`) are separate pills. A green `Live` can no longer hide a disabled
+  policy, a pause, or an old snapshot; a stale snapshot stays on screen with its
+  controls disabled.
+- **Budgets as first-class UI**: per-step attempts, per-turn retries, and per-turn
+  waiting time each get a meter in the banner, the Session panel, and the Sessions
+  detail; Overview summarizes the same three numbers in its active-policy strip.
+  `null` renders as **No limit**, never as zero or a full bar.
+- **`recovered`**, process-wide and per session: incremented when a successful
+  assistant message closes a step in which this plugin had retried, and shown in
+  Overview, Sessions, Activity, and the support bundle.
+- **`delayBuckets`**: a fixed eight-bucket histogram of scheduled delays (`0–1 s`
+  through `60 s+`), rendered as Overview's delay distribution.
+- **Policy presets**: Safe (8 per step, 20 per turn, 15 min wait), Balanced (no
+  per-step limit, 40 per turn, no wait limit), Unlimited (no attempt, turn, or
+  time limit), plus Custom. A preset only edits the six budget/delay keys in the
+  draft and shows the diff; it never changes the retry scope or advanced
+  switches.
+- **Policy JSON import/export**: export all 15 fields, or paste an object to
+  validate it into the draft. Import checks known keys, types, ranges, code
+  lists, the delay order, and absolute marker paths, and lists every problem
+  before it edits anything.
+- **The `/retry` command** (`src/host/command.js`): `status`, `pause`, `resume`,
+  `retry-now`, `cancel-waits`, and `policy [<key>=<value> …]`. The parser is pure
+  and never throws; `policy` writes through the same config editor the panel
+  uses, accepts 14 keys (all but `markerFile`), and tolerates spaces after commas
+  in code lists. Registration is optional: without a `commands` service, or when
+  another plugin owns `/retry`, only the command is lost.
+- **A support bundle** on Diagnostics: plugin identity, client feed status,
+  capabilities, projection status, policy, split counters, recent retries, recent
+  declines, and the raw diagnostics payload, with local paths redacted. Raw JSON
+  remains available for copy/download.
+- **Settings nav icon** drawn inline (no extra asset).
+
+### Fixed
+
+- **The ladder's "current" rung** now highlights the attempt actually in flight
+  (or the last one) instead of the first row; rows are truncated to
+  `maxAttempts`, and the `capped` tag is emitted once.
+- **"Live" no longer hides the truth.** Disabled, paused, and stale states have
+  their own copy, and controls are disabled while the host is unreachable or
+  stale. A paused process also explains itself when no wait is in flight.
+- **The save race is closed.** After Apply, the submitted body becomes the
+  baseline for six seconds, so the pre-reload polls cannot revive "unsaved"; the
+  draft survives polls across tabs, and focus returns to the save status.
+- **The mobile wait row** splits identity and action onto separate lines, so a
+  narrow pane keeps **Retry now** reachable instead of clipping it.
+- **The dock and the Session-panel section stay hidden when idle**, including the
+  "no session" and "nothing waiting, not paused" cases, instead of rendering an
+  empty shell.
+- **Poll lifecycle is ref-counted**: a stopped feed can start again when the
+  operator returns to the page, while disposal stays permanent; the settings page
+  and both session surfaces on one session share a single loop.
+- **Reset counters** now clears per-session activity as well as the global rings;
+  the pause state is still kept.
+
+### Changed
+
+- Panel terminology is consistent and less absolute: **Waiting**, **Recovered**,
+  **Not retried** (instead of "declined"), **No limit** (instead of a number that
+  looks like one). Chinese labels are `总览 / 会话 / 策略 / 记录 / 诊断`, matching
+  the tab ids.
+- Overview is ordered by what an operator needs first: active policy, waits,
+  KPIs, charts, recent retries, recent sessions, then the collapsed reference
+  ladder.
+- The simulator now lives in Policy, uses the **saved** policy (not the draft),
+  and can prefill the latest decline.
+- Activity gains a time-window filter, an outcome filter, and decline bars by
+  reason, in addition to code/provider/search.
+- Diagnostics is reorganized around a copyable support summary; capabilities are
+  tags, environment is a table, and the raw JSON is collapsed by default.
+- `/stats` keeps its exact path and methods; the session view is a query
+  parameter, not a new route. All six routes still declare `auth: "required"`,
+  accept JSON writes only, and cap bodies at 16 KiB.
+- The DSH range, Node range, config keys, defaults, decision order, event
+  ordering, and `policyKey` namespace are unchanged from 5.0.0.
+
+### Tests
+
+- The suite now has **239 tests across nine files**. New coverage:
+  `test/command.test.mjs` (every verb, key grammar, whitespace in code lists,
+  unknown keys/values, no-editor and write-failure branches, no-throw parser),
+  `test/v6-host.test.mjs` (snapshot v3, `sessions`, `session`,
+  `?sessionId` validation, `recovered`, `delayBuckets`, `stateVersion: 5`), and
+  `test/client-v6-behavior.test.mjs` (per-session feed ref-counting, banner and
+  section rendering plus their null cases, five-tab state matrix, import/export,
+  support bundle redaction, control requests gated by capabilities).
+- Existing suites were extended for five tabs, the new snapshot fields, the
+  projection state version, and the extra counter.
+- CI still runs Node 24 and 26, mounts a real DSH `0.3.0-rc.4` for the projection
+  and route suites, and verifies the packed tarball.
+
+### Docs
+
+- `README.md` / `README.zh.md` rewritten: 6.0.0 compatibility and migration, the
+  session cockpit and its visibility rules, the five-tab panel guide, `/retry`
+  with a policy-key table and copyable examples, units, presets, budget
+  tradeoffs, the v3 snapshot changes, and troubleshooting for the new surfaces.
+- `docs/ARCHITECTURE.md` rewritten for the new modules, the session data flow,
+  the snapshot v3 schema, the command grammar, the slot tree, and the test
+  strategy.
+- Screenshots now cover Overview, Sessions, and the in-session cockpit.
+
 ## [5.0.0] — 2026-12-19
 
 Targets DeepSeek Harness **0.3.0** (`>=0.3.0-0 <0.4.0-0`, last verified against
@@ -281,6 +435,7 @@ ceiling.
 1.x retried every failure with no code scope and no per-turn ceiling. It is
 superseded; the 3.0.0 notes explain why the scope was inverted.
 
+[6.0.0]: https://github.com/xalor888/dsh-unlimited-retry/compare/v5.0.0...v6.0.0
 [5.0.0]: https://github.com/xalor888/dsh-unlimited-retry/compare/v4.0.1...v5.0.0
 [4.0.1]: https://github.com/xalor888/dsh-unlimited-retry/compare/v4.0.0...v4.0.1
 [4.0.0]: https://github.com/xalor888/dsh-unlimited-retry/compare/v3.1.0...v4.0.0

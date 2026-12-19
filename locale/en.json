@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Unlimited Retry",
-    "description": "Policy-aware retry for model requests that no other recovery layer handled, with per-turn budgets, a failure-evidence classifier, and a live diagnostics panel."
+    "description": "Budgeted, session-aware model-request retry for DeepSeek Harness 0.3: an in-session retry cockpit, per-turn budgets, and a five-tab diagnostics panel."
   }
 }

@@ -429,7 +429,7 @@ test("diagnostics reports environment and snapshot without secrets", async () =>
     assert.doesNotMatch(key, /key|token|secret|credential|password/i);
   }
 
-  assert.equal(response.json.snapshot.schemaVersion, 2);
+  assert.equal(response.json.snapshot.schemaVersion, 3);
 
   const head = await call(routes.get(DIAGNOSTICS), "HEAD");
   assert.equal(head.status, 200);
@@ -770,9 +770,9 @@ test("snapshot v2 carries every documented field with the documented types", asy
   const body = await read();
   assert.deepEqual(
     Object.keys(body).sort(),
-    ["capabilities", "codes", "config", "ladder", "plugin", "runtime", "schemaVersion", "stats", "waits"],
+    ["capabilities", "codes", "config", "ladder", "plugin", "runtime", "schemaVersion", "session", "sessions", "stats", "waits"],
   );
-  assert.equal(body.schemaVersion, 2);
+  assert.equal(body.schemaVersion, 3);
 
   assert.deepEqual(
     Object.keys(body.plugin).sort(),
@@ -919,4 +919,116 @@ test("every route refuses the wrong method", async () => {
     assert.equal(response.headers.allow, allow, `${method} ${path}`);
   }
   await dispose();
+});
+
+// ---------------------------------------------------------------------------
+// v6: per-session summary, recovery, delay histogram, and /retry command.
+// ---------------------------------------------------------------------------
+
+/** Call a route with an explicit request URL (query strings). */
+async function callUrl(route, url, method = "GET", body) {
+  assert.ok(route, "the route must be registered");
+  const response = capture();
+  const headers = body === undefined ? {} : { "content-type": "application/json" };
+  const request = fakeRequest(method, headers, body === undefined ? undefined : JSON.stringify(body));
+  request.url = url;
+  await route.handler(request, response.res);
+  const text = response.text();
+  return { status: response.status, headers: response.headers, text, json: text === "" ? undefined : JSON.parse(text) };
+}
+
+test("stats?sessionId returns the session's chain and budget", async () => {
+  const fake = await mount({ initialDelayMs: 1000, maxDelayMs: 1000 });
+  const session = {
+    id: "v6-session",
+    appended: [],
+    append(type, data) {
+      this.appended.push({ type, data });
+      fake.listeners.get("session/event")?.(this, { type, data });
+      return { seq: this.appended.length };
+    },
+  };
+  const payload = failurePayload({ sessionId: "v6-session" });
+  payload.agent = { session };
+  const pending = fake.fire(payload);
+  const snapshot = await fake.readWaiting(1);
+  assert.equal(snapshot.sessions.some((row) => row.id === "v6-session"), true);
+  assert.equal(snapshot.stats.delayBuckets.some((bucket) => bucket.count > 0), true);
+
+  const detail = await callUrl(fake.routes.get(STATS), "/unlimited-retry/stats?sessionId=v6-session");
+  assert.equal(detail.status, 200);
+  assert.equal(detail.json.session.id, "v6-session");
+  assert.equal(detail.json.session.scheduled >= 1, true);
+  assert.equal(detail.json.session.chain.provider, "provider");
+  assert.equal(typeof detail.json.session.budget.remainingTurnRetries, "number");
+  assert.equal(detail.json.session.waits.length, 1);
+  assert.equal((await pending).kind, "retry");
+
+  const invalid = await callUrl(fake.routes.get(STATS), "/unlimited-retry/stats?sessionId=");
+  assert.equal(invalid.status, 400);
+  assert.equal(invalid.json.code, "invalid-session-id");
+  await fake.dispose();
+});
+
+test("an assistant message after a retry is counted as recovery", async () => {
+  const fake = await mount({ initialDelayMs: 1, maxDelayMs: 1 });
+  const session = {
+    id: "v6-recovered",
+    appended: [],
+    append(type, data) {
+      this.appended.push({ type, data });
+      fake.listeners.get("session/event")?.(this, { type, data });
+      return { seq: this.appended.length };
+    },
+  };
+  const payload = failurePayload({ sessionId: "v6-recovered" });
+  payload.agent = { session };
+  assert.equal((await fake.fire(payload)).kind, "retry");
+  await until(async () => {
+    const snapshot = await fake.read();
+    return snapshot.waits.length === 0;
+  }, "the wait to settle");
+  session.append("assistant/message", { turn: 1, step: 1, message: { role: "assistant", content: [] } });
+  const detail = await callUrl(fake.routes.get(STATS), "/unlimited-retry/stats?sessionId=v6-recovered");
+  assert.equal(detail.json.session.recovered, 1);
+  assert.equal(detail.json.stats.recovered >= 1, true);
+  assert.equal(detail.json.session.recent[0].outcome, "recovered");
+  await fake.dispose();
+});
+
+test("/retry registers a command with a hint and reuses the control surface", async () => {
+  const commands = [];
+  const fake = await mount({}, {
+    services: {
+      commands: {
+        register(definition) {
+          commands.push(definition);
+          return () => {};
+        },
+      },
+    },
+  });
+  assert.equal(commands.length, 1);
+  const command = commands[0];
+  assert.equal(command.name, "retry");
+  assert.match(command.description, /Retry status/);
+  assert.match(command.input.hint, /policy/);
+
+  const result = await command.handler({
+    agent: { session: { id: "v6-command" } },
+    rawInput: "status",
+    signal: new AbortController().signal,
+  });
+  assert.equal(result.kind, "success");
+  assert.match(result.text, /Retry:/);
+  assert.match(result.text, /Budget:/);
+
+  const invalid = await command.handler({
+    agent: { session: { id: "v6-command" } },
+    rawInput: "nope",
+    signal: new AbortController().signal,
+  });
+  assert.equal(invalid.kind, "error");
+  assert.match(invalid.text, /Usage:/);
+  await fake.dispose();
 });

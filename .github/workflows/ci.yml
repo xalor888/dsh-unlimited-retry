@@ -107,11 +107,12 @@ jobs:
           missing=0
           for required in \
             LICENSE README.md README.zh.md CHANGELOG.md \
-            assets/icon-180.png assets/icon-512.png assets/screenshot-1.png assets/screenshot-2.png \
+            assets/icon-180.png assets/icon-512.png assets/screenshot-1.png assets/screenshot-2.png assets/screenshot-3.png \
             client.js cordis.patch.yml \
             icon.svg index.js locale/en.json locale/zh.json package.json \
             src/host/constants.js src/host/classify.js src/host/config.js \
-            src/host/backoff.js src/host/stats.js src/host/policy.js src/host/http.js; do
+            src/host/backoff.js src/host/stats.js src/host/policy.js src/host/http.js \
+            src/host/sessions.js src/host/command.js; do
             if ! grep -qx "$required" actual.txt; then
               echo "::error::missing from tarball: $required"
               missing=1

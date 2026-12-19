@@ -65,9 +65,30 @@ import {
 import { classifyFailure, classifyFailureDetail, statusOf } from "./src/host/classify.js";
 import { Config, configPayload, importFromProfile, normalize, validateConfigPatch } from "./src/host/config.js";
 import { cancellableWait, fuseSignals, localDelay, newRetryId, normalizeFailure } from "./src/host/backoff.js";
-import { bump, pairs, rememberProviderPolicy, resetStats, sharedStats, trim } from "./src/host/stats.js";
+import {
+  DELAY_BUCKET_LABELS,
+  bump,
+  bumpDelayBucket,
+  pairs,
+  rememberProviderPolicy,
+  resetStats,
+  sharedStats,
+  trim,
+} from "./src/host/stats.js";
 import { canonicalCode, planRetry } from "./src/host/policy.js";
 import { readJsonBody, sendError, sendJson, sendMethodNotAllowed } from "./src/host/http.js";
+import { runRetryCommand, USAGE as RETRY_USAGE } from "./src/host/command.js";
+import {
+  listOf,
+  recordDecline,
+  recordBoundary,
+  recordOutcome,
+  recordRecovered,
+  recordScheduled,
+  resetSessions,
+  sharedSessions,
+  summaryOf,
+} from "./src/host/sessions.js";
 
 export { name, Config, classifyFailure, statusOf };
 
@@ -85,10 +106,10 @@ const CHAIN_SCHEMA = await (async () => {
   if (typeof z?.object !== "function") return undefined;
   return z.object({
     attempt: z.number().int().nonnegative().default(0),
-    retryId: z.string().optional(),
-    turn: z.number().int().nonnegative().optional(),
-    step: z.number().int().nonnegative().optional(),
-    provider: z.string().optional(),
+    retryId: z.string().nullable().default(null),
+    turn: z.number().int().nonnegative().nullable().default(null),
+    step: z.number().int().nonnegative().nullable().default(null),
+    provider: z.string().nullable().default(null),
     // Retries already spent inside the current turn, across all its steps.
     turnAttempts: z.number().int().nonnegative().default(0),
     // Milliseconds this plugin has scheduled waiting inside the current turn.
@@ -100,12 +121,14 @@ const CHAIN_KEY = "unlimitedRetryChain";
 const STEP_RESETS = new Set(["step/start", "assistant/message"]);
 const TURN_RESETS = new Set(["turn/start", "turn/end"]);
 const CHAIN_RESETS = new Set([...STEP_RESETS, ...TURN_RESETS]);
+// Pure JSON. The projection cache serializes this cell; `undefined` would make
+// a stored state unreadable for the whole session.
 const EMPTY_CHAIN = Object.freeze({
   attempt: 0,
-  retryId: undefined,
-  turn: undefined,
-  step: undefined,
-  provider: undefined,
+  retryId: null,
+  turn: null,
+  step: null,
+  provider: null,
   turnAttempts: 0,
   turnWaitedMs: 0,
 });
@@ -123,6 +146,7 @@ function newWaitId() {
 export function apply(ctx, config) {
   const cfg = normalize(config);
   const stats = sharedStats();
+  const sessionStore = sharedSessions();
   stats.mounts += 1;
 
   const lifetime = new AbortController();
@@ -262,7 +286,7 @@ export function apply(ctx, config) {
       try {
         const registered = projectionRegistry.register({
           key: CHAIN_KEY,
-          stateVersion: 4,
+          stateVersion: 5,
           stateSchema: CHAIN_SCHEMA,
           init: () => EMPTY_CHAIN,
           apply: (state, event) => {
@@ -271,14 +295,14 @@ export function apply(ctx, config) {
             if (TURN_RESETS.has(type)) return EMPTY_CHAIN;
             if (STEP_RESETS.has(type)) {
               // A step boundary ends the chain's identity but keeps the turn budget.
-              if (state.attempt === 0 && state.retryId === undefined
-                && state.step === undefined && state.provider === undefined) return state;
+              if (state.attempt === 0 && state.retryId == null
+                && state.step == null && state.provider == null) return state;
               return {
                 ...state,
                 attempt: 0,
-                retryId: undefined,
-                step: undefined,
-                provider: undefined,
+                retryId: null,
+                step: null,
+                provider: null,
               };
             }
             if (type !== "llm/retry") return state;
@@ -346,6 +370,20 @@ export function apply(ctx, config) {
   let coordinateFallbackLogged = false;
 
   const offSessionEvent = ctx.on("session/event", (session, event) => {
+    // A successful assistant message that closed a step this plugin had retried
+    // is the only signal that a retry actually recovered the request.
+    const sessionId = session?.id ?? "";
+    if (event?.type === "assistant/message") {
+      const turn = event.data?.turn;
+      const step = event.data?.step;
+      if (Number.isSafeInteger(turn) && Number.isSafeInteger(step)
+        && recordRecovered(sessionStore, sessionId, turn, step)) {
+        stats.recovered += 1;
+      }
+    }
+    if (typeof event?.type === "string" && (CHAIN_RESETS.has(event.type))) {
+      recordBoundary(sessionStore, sessionId, event.type);
+    }
     if (fallbackChains.size === 0) return;
     const type = event?.type;
     if (typeof type !== "string" || !CHAIN_RESETS.has(type)) return;
@@ -448,11 +486,17 @@ export function apply(ctx, config) {
     }));
   }
 
-  function snapshot() {
+  function snapshot(sessionId) {
     const currentWaits = activeWaits();
     const editor = safeGet("configEditor");
+    const sessionSessions = listOf(sessionStore, cfg, currentWaits, 30);
+    const session = typeof sessionId === "string" && sessionId.length > 0
+      ? summaryOf(sessionStore, sessionId, cfg, currentWaits)
+      : null;
     return {
-      schemaVersion: 2,
+      schemaVersion: 3,
+      sessions: sessionSessions,
+      session,
       plugin: {
         name,
         version: PLUGIN_VERSION,
@@ -497,6 +541,7 @@ export function apply(ctx, config) {
         skipped: stats.skipped,
         cancelled: stats.cancelled,
         declined: stats.declined,
+        recovered: stats.recovered,
         activeWaits: currentWaits.length,
         sessionsRetrying: new Set(currentWaits.map((wait) => wait.sessionId)).size,
         lastRetryAt: stats.lastRetryAt,
@@ -507,6 +552,7 @@ export function apply(ctx, config) {
         byCode: pairs(stats.byCode).map(([code, count]) => ({ code, count })),
         byProvider: pairs(stats.byProvider).map(([provider, count]) => ({ provider, count })),
         declinesByReason: pairs(stats.declinesByReason).map(([reason, count]) => ({ reason, count })),
+        delayBuckets: DELAY_BUCKET_LABELS.map((label) => ({ label, count: stats.delayBuckets[label] ?? 0 })),
         terminalSeen: pairs(stats.terminalSeen).map(([code, count]) => ({ code, count })),
         recent: stats.recent.slice(0, RECENT_LIMIT),
         declines: stats.declines.slice(0, RECENT_LIMIT),
@@ -523,7 +569,7 @@ export function apply(ctx, config) {
     stats.declined += 1;
     bump(stats.declinesByReason, reason);
     bump(stats.terminalSeen, code);
-    stats.declines.unshift({
+    const row = {
       at: new Date().toISOString(),
       code,
       provider: typeof context.provider === "string" ? context.provider : null,
@@ -533,8 +579,10 @@ export function apply(ctx, config) {
       turn: Number.isSafeInteger(context.turn) ? context.turn : null,
       step: Number.isSafeInteger(context.step) ? context.step : null,
       sessionId: typeof context.session?.id === "string" ? context.session.id : null,
-    });
+    };
+    stats.declines.unshift(row);
     trim(stats.declines, RECENT_LIMIT);
+    if (row.sessionId !== null) recordDecline(sessionStore, row.sessionId, row);
     log("info", `failure "${code}" left to the loop: ${reason} — ${detail}`);
   }
 
@@ -542,7 +590,7 @@ export function apply(ctx, config) {
    * Schedule one retry: durable event, wait, then the started event.
    * @returns true when the request should be re-sent.
    */
-  async function backoff(agent, plan, turn, step, provider, failure, session, signal, recordEvents) {
+  async function backoff(agent, plan, turn, step, provider, failure, session, signal, recordEvents, chain) {
     const fused = fuseSignals([signal, lifetime.signal]);
     if (fused.signal.aborted) {
       fused.release();
@@ -606,6 +654,15 @@ export function apply(ctx, config) {
     bump(stats.byProvider, route);
     stats.recent.unshift(entry);
     trim(stats.recent, RECENT_LIMIT);
+    bumpDelayBucket(stats, plan.delayMs);
+    const sameTurn = chain?.turn !== undefined && chain.turn === turn;
+    recordScheduled(sessionStore, sessionId, { ...entry, retryId: plan.retryId }, {
+      turn,
+      step,
+      provider: route,
+      turnAttempts: (sameTurn ? (chain.turnAttempts ?? 0) : 0) + 1,
+      turnWaitedMs: (sameTurn ? (chain.turnWaitedMs ?? 0) : 0) + plan.delayMs,
+    });
 
     log(
       "warn",
@@ -618,6 +675,7 @@ export function apply(ctx, config) {
     waits.delete(waitId);
     fused.release();
     entry.outcome = result.outcome;
+    recordOutcome(sessionStore, sessionId, waitId, result.outcome);
 
     if (result.outcome === "completed" || result.outcome === "skipped") {
       stats.performed += 1;
@@ -704,7 +762,7 @@ export function apply(ctx, config) {
       rememberChain(session, plan, plan.retryId, turn, step, provider);
     }
 
-    if (!(await backoff(agent, plan, turn, step, provider, failure, session, signal, recordEvents))) {
+    if (!(await backoff(agent, plan, turn, step, provider, failure, session, signal, recordEvents, chain))) {
       return downstream;
     }
     return { kind: "retry" };
@@ -851,7 +909,13 @@ export function apply(ctx, config) {
           return;
         }
         try {
-          sendJson(res, 200, snapshot(), { head: req.method === "HEAD" });
+          const url = new URL(req.url ?? "/", "http://unlimited-retry.local");
+          const sessionId = url.searchParams.get("sessionId") ?? undefined;
+          if (sessionId !== undefined && (sessionId.length === 0 || sessionId.length > 200 || /[\u0000-\u001f]/.test(sessionId))) {
+            sendError(res, 400, "invalid-session-id", "sessionId must be a non-empty string of at most 200 characters");
+            return;
+          }
+          sendJson(res, 200, snapshot(sessionId), { head: req.method === "HEAD" });
         } catch (error) {
           sendError(res, 500, "snapshot-failed", String(error));
         }
@@ -877,6 +941,7 @@ export function apply(ctx, config) {
           return;
         }
         resetStats(stats);
+        resetSessions(sessionStore);
         sendJson(res, 200, { ok: true, stats: snapshot().stats });
       },
     }), "unlimited-retry: reset route");
@@ -1001,6 +1066,52 @@ export function apply(ctx, config) {
         }
       },
     }), "unlimited-retry: diagnostics route");
+  }
+
+  // ---------------------------------------------------------------------
+  // Human /retry command (optional: absent commands service leaves the panel)
+  // ---------------------------------------------------------------------
+  const retryCommandHandler = (agent, rawInput) => runRetryCommand(rawInput, {
+    summaryOfSession: () => summaryOf(sessionStore, agent?.session?.id ?? "", cfg, activeWaits()),
+    runtime: () => stats.runtime,
+    activeWaits: () => activeWaits(),
+    config: () => cfg,
+    ladder: () => ladder(),
+    listSessions: () => listOf(sessionStore, cfg, activeWaits(), 30),
+    control: (action) => applyControl(action),
+    writePolicy: async (patch) => {
+      const validated = validateConfigPatch(patch);
+      if (!validated.ok) return { ok: false, message: validated.message };
+      const editor = safeGet("configEditor");
+      if (typeof editor?.edit !== "function") {
+        return { ok: false, message: "this composition has no configEditor service; edit cordis.patch.yml instead" };
+      }
+      const written = await writeConfig(editor, validated.value);
+      return written.ok ? { ok: true } : { ok: false, message: written.message };
+    },
+  });
+
+  if (typeof ctx.inject === "function") {
+    try {
+      ctx.inject(["commands"], (commandCtx) => {
+        commandCtx.effect(() => {
+          try {
+            return commandCtx.commands.register({
+              name: "retry",
+              description: "Retry status and policy (重试状态与策略): status | pause | resume | retry-now | cancel-waits | policy",
+              input: { hint: "[status|pause|resume|retry-now|cancel-waits|policy [key=value ...]]" },
+              handler: ({ agent, rawInput }) => retryCommandHandler(agent, rawInput),
+            });
+          } catch (error) {
+            // Another plugin already owns /retry: keep every other feature.
+            log("warn", `could not register /retry (${String(error)}); ${RETRY_USAGE}`);
+            return () => {};
+          }
+        }, "unlimited-retry: /retry command");
+      });
+    } catch {
+      /* no commands service in this composition */
+    }
   }
 
   if (typeof ctx.inject === "function") {

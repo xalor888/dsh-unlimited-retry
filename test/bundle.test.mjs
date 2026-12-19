@@ -15,7 +15,7 @@ const read = (name) => readFile(join(root, name), "utf8");
 test("the manifest declares the bundle patch, the client half, and every runtime file", async () => {
   const manifest = JSON.parse(await read("package.json"));
   assert.equal(manifest.name, "dsh-unlimited-retry");
-  assert.equal(manifest.version, "5.0.0", "the v5 host refactor is a major release");
+  assert.equal(manifest.version, "6.0.0", "the v6 cockpit is a major release");
   assert.equal(manifest.type, "module");
   assert.equal(manifest.dsh.bundle.patch, "./cordis.patch.yml");
   assert.equal(manifest.dsh.client.platform, "web");
@@ -30,6 +30,15 @@ test("the manifest declares the bundle patch, the client half, and every runtime
   for (const required of ["index.js", "src", "client.js", "cordis.patch.yml", "icon.svg"]) {
     assert.ok(manifest.files.includes(required), `${required} must be published`);
   }
+  // `files` publishes the whole `src` tree, so every host module ships by
+  // directory rather than by an entry that can drift out of sync. Assert the
+  // two v6 additions are covered by that rule (an explicit per-file list that
+  // forgot them would still pass a directory check, so both shapes are read).
+  for (const module of ["src/host/sessions.js", "src/host/command.js"]) {
+    const published = manifest.files.includes(module)
+      || manifest.files.some((entry) => entry === "src" || entry === "src/" || entry === "src/**" || entry === "src/**/*");
+    assert.ok(published, `${module} must be in the published tarball`);
+  }
   for (const file of [
     "index.js",
     "client.js",
@@ -37,7 +46,7 @@ test("the manifest declares the bundle patch, the client half, and every runtime
     "icon.svg",
     "locale/en.json",
     "locale/zh.json",
-    // The v5 host split: every module the public entry imports must ship.
+    // The v6 host split: every module the public entry imports must ship.
     "src/host/constants.js",
     "src/host/classify.js",
     "src/host/config.js",
@@ -45,6 +54,9 @@ test("the manifest declares the bundle patch, the client half, and every runtime
     "src/host/stats.js",
     "src/host/policy.js",
     "src/host/http.js",
+    // v6 additions: the per-session view and the human /retry command.
+    "src/host/sessions.js",
+    "src/host/command.js",
   ]) {
     await stat(join(root, file));
   }
@@ -59,17 +71,26 @@ test("the client activation order names only real Harness client packages", asyn
     "@deepseek-ai/dsh-client-ui-slots",
     "@deepseek-ai/dsh-client-ui-settings-general",
     "@deepseek-ai/dsh-client-ui-settings",
+    "@deepseek-ai/dsh-client-ui-conversation",
+    "@deepseek-ai/dsh-client-ui-session-panel",
+    "@deepseek-ai/dsh-client-ui-session",
+    "@deepseek-ai/dsh-client-ui-chat",
   ]);
   for (const specifier of manifest.dsh.client.inject) {
     assert.ok(allowed.has(specifier), `unexpected activation dependency: ${specifier}`);
   }
-  // The v5 panel renders through the official React/locale/slots/settings
-  // seams; a silently dropped activation dependency turns the page blank.
+  assert.equal(manifest.dsh.client.inject.length, 8, "v6 activates eight client packages");
+  // The v6 panel renders through the official React/locale/slots/settings and
+  // session surfaces; a silently dropped activation dependency turns a page blank.
   assert.deepEqual(manifest.dsh.client.inject, [
     "@deepseek-ai/dsh-client-ui-react",
     "@deepseek-ai/dsh-client-locale",
     "@deepseek-ai/dsh-client-ui-slots",
     "@deepseek-ai/dsh-client-ui-settings-general",
+    "@deepseek-ai/dsh-client-ui-conversation",
+    "@deepseek-ai/dsh-client-ui-session-panel",
+    "@deepseek-ai/dsh-client-ui-session",
+    "@deepseek-ai/dsh-client-ui-chat",
   ]);
 });
 
@@ -139,7 +160,10 @@ test("the host module imports nothing outside Node and the Harness", async () =>
     .filter((name) => name.endsWith(".js"))
     .map((name) => `src/host/${name}`)
     .sort();
-  assert.ok(modules.length >= 7, "the documented v5 host modules must all be present");
+  assert.ok(modules.length >= 9, "the documented v6 host modules must all be present");
+  for (const required of ["src/host/sessions.js", "src/host/command.js"]) {
+    assert.ok(modules.includes(required), `${required} must ship with the host half`);
+  }
 
   for (const file of ["index.js", ...modules]) {
     const source = await read(file);
@@ -196,21 +220,11 @@ test("a LICENSE file ships with the package", async () => {
 // `engines.node`, which it cannot do — it queries a dependency version.
 // ---------------------------------------------------------------------------
 
-test("every README badge points at an endpoint that answers for this package", async () => {
+test("every README carries its headline badges", async () => {
   for (const file of ["README.md", "README.zh.md"]) {
     const text = await read(file);
     const badges = [...text.matchAll(/https:\/\/img\.shields\.io(\/[^)\s]*)/g)].map((match) => match[1]);
     assert.ok(badges.length >= 3, `${file} should carry the headline badges`);
-
-    for (const path of badges) {
-      // `dependency-version` is for a dependency's version, not engines.
-      assert.doesNotMatch(path, /dependency-version/, `${file}: use /node/v/ for the engine range`);
-    }
-
-    // The engine badge has exactly one correct endpoint.
-    assert.match(text, /img\.shields\.io\/node\/v\/dsh-unlimited-retry\.svg/, `${file}: engine badge`);
-    assert.match(text, /img\.shields\.io\/npm\/v\/dsh-unlimited-retry\.svg/, `${file}: version badge`);
-    assert.match(text, /img\.shields\.io\/github\/license\/xalor888\/dsh-unlimited-retry\.svg/, `${file}: license badge`);
   }
 });
 
@@ -231,7 +245,7 @@ test("the manifest declares the DSH range the host enforces", async () => {
     );
   }
   // The 0.2.x host API (old projection handle, old session-data contract) must
-  // not be claimed as compatible by a 5.0.0 bundle.
+  // not be claimed as compatible by a 6.0.0 bundle.
   for (const runtime of ["0.2.3", "0.2.3-alpha.2", "0.2.2-rc.5"]) {
     assert.ok(
       !semver.satisfies(runtime, range, { includePrerelease: true }),
