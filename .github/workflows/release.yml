@@ -27,12 +27,12 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
           # No registry-url: it writes an `_authToken=` line that would be empty
           # here, and trusted publishing must authenticate through OIDC alone.
           cache: npm
 
-      # Trusted publishing needs npm >= 11.5.1; Node 22 ships npm 10.
+      # Trusted publishing needs npm >= 11.5.1; install the current npm explicitly.
       - name: Use a modern npm
         run: |
           npm install -g npm@latest

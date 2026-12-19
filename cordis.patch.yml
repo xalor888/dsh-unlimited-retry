@@ -8,16 +8,16 @@
 #   autoRetry: true          — the plugin's entire reason to exist
 #   classifyTransientFailures: true
 #               — judge an unfamiliar code by its message (rate limit, timeout,
-#                 invalid argument). Without this, a provider that namespaces its
-#                 errors ('InferHub.ModelArts.81001.429') is never retried at all.
-#   retryCodes: the five the Harness itself retries (EMPTY_RESPONSE, RATE_LIMIT,
-#               SERVER, TIMEOUT, TRANSPORT). Anything else is the upstream
-#               layer's judgement that re-sending will not help: a code nobody
-#               classified is how 2.x retried the same dead request forever.
+#                 stream interruption, invalid argument). Without this, a
+#                 provider that namespaces its errors is never retried at all.
+#   retryCodes: the six the Harness itself retries in 0.3.0 (EMPTY_RESPONSE,
+#               INVALID_TOOL_ARGUMENTS, RATE_LIMIT, SERVER, TIMEOUT, TRANSPORT).
+#               Anything else is the upstream layer's judgement that re-sending
+#               will not help, unless its message carries transient evidence.
 #   retryAllCodes: false     — set true to retry everything except exclusions
 #   maxAttempts: null        — no per-step attempt limit
-#   maxRetriesPerTurn: 40    — hard stop, so a fault that survives every step
-#                              cannot keep a turn alive indefinitely
+#   maxRetriesPerTurn: 40    — hard stop across one turn's steps
+#   maxRetryTimePerTurnMs: null — opt-in wall-clock wait budget per turn
 #   maxDelayMs: 60000        — ceiling for any single wait
 #
 # If you want a wider or narrower policy, change retryCodes (or retryAllCodes),
@@ -36,12 +36,14 @@
         classifyTransientFailures: true
         retryCodes:
           - EMPTY_RESPONSE
+          - INVALID_TOOL_ARGUMENTS
           - RATE_LIMIT
           - SERVER
           - TIMEOUT
           - TRANSPORT
         retryAllCodes: false
         maxRetriesPerTurn: 40
+        maxRetryTimePerTurnMs: null
         excludeCodes: []
         recordSessionEvents: true
         log: true

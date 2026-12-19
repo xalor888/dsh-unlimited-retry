@@ -1,11 +1,17 @@
 /**
- * Client-half tests.
+ * Client-half tests for the v5 settings page.
  *
- * The browser artifact registers itself into `window.__ModuleLoader__`, so the
- * test installs that facade with a stubbed module table and then drives the
- * plugin's `apply` against a fake slots/locale context. Rendering is exercised
- * through `react-dom/server`, which proves the component tree composes without a
- * browser and without a live host.
+ * The browser artifact is a script, not a module: it registers itself into
+ * `window.__ModuleLoader__`. These tests install that facade, evaluate the file
+ * exactly as the page would, and drive the exported `apply` against a fake
+ * slots/locale context. Rendering goes through `react-dom/server`, so the whole
+ * tree composes without a browser, a live host, or a running poll.
+ *
+ * What this file pins down: the bundle shape (id, exports, require whitelist),
+ * both registrations (settings page + nav icon), the locale closure over every
+ * `t()` call, the four tabs, every non-ready state, and the "theme tokens only"
+ * styling contract. The polling lifecycle, the v2 data tables, and the decline
+ * copy are covered by `client-v5.test.mjs`.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -15,47 +21,57 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const here = dirname(fileURLToPath(import.meta.url));
-// The Harness ships React inside its frontend bundle (18.3.1) rather than as a
-// resolvable package, so the test uses a local copy of the same major/minor.
+// React is a devDependency of this plugin (19.x), so it resolves locally.
 const requireLocal = createRequire(join(here, "..", "package.json"));
 const React = requireLocal("react");
 const { renderToStaticMarkup } = requireLocal("react-dom/server");
 
 const CLIENT_PATH = join(here, "..", "client.js");
 
+/** Modules the client loader seeds; nothing else may be required. */
+const PLATFORM_SEEDS = ["react", "react/jsx-runtime", "@deepseek-ai/dsh-client-store"];
+
+const readSource = () => readFile(CLIENT_PATH, "utf8");
+
 /**
- * Evaluate the browser bundle and return its exported module.
- * @returns the module registered into the loader facade.
+ * A minimal, faithful double of `@deepseek-ai/dsh-client-store`.
+ *
+ * The panel only needs the three snapshot operations, and a local double keeps
+ * the test independent of the browser client package (which is not published to
+ * this profile's `node_modules`).
  */
-async function loadClient() {
-  const source = await readFile(CLIENT_PATH, "utf8");
-  let registration;
+function snapshotStoreDouble(initial) {
+  let state = initial;
+  const listeners = new Set();
+  return {
+    getSnapshot: () => state,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    update(mutate) {
+      const draft = { ...state };
+      mutate(draft);
+      state = draft;
+      for (const listener of listeners) listener();
+    },
+  };
+}
+
+/**
+ * Evaluate the browser bundle and return its registration plus exported module.
+ *
+ * @param options - `fetch` overrides the transport stub.
+ */
+async function loadClient(options = {}) {
+  const source = await readSource();
   const moduleTable = {
     react: React,
     "react/jsx-runtime": requireLocal("react/jsx-runtime"),
-    // The panel only needs a snapshot store; a minimal faithful double keeps the
-    // test independent of the browser client package.
-    "@deepseek-ai/dsh-client-store": {
-      createSnapshotStore(initial) {
-        let state = initial;
-        const listeners = new Set();
-        return {
-          getSnapshot: () => state,
-          subscribe(listener) {
-            listeners.add(listener);
-            return () => listeners.delete(listener);
-          },
-          update(mutate) {
-            const draft = { ...state };
-            mutate(draft);
-            state = draft;
-            for (const listener of listeners) listener();
-          },
-        };
-      },
-    },
+    "@deepseek-ai/dsh-client-store": { createSnapshotStore: snapshotStoreDouble },
   };
 
+  let registration;
   globalThis.window = {
     __ModuleLoader__: {
       load(candidate) {
@@ -63,23 +79,25 @@ async function loadClient() {
       },
     },
   };
-  globalThis.fetch = async () => {
+  globalThis.fetch = options.fetch ?? (async () => {
     throw new Error("network disabled in this test");
-  };
+  });
 
-  // The bundle is a browser script, not a module; evaluate it in module scope.
-  const evaluated = new Function(`${source}\nreturn window.__ModuleLoader__;`)();
+  // The bundle is a browser script; evaluate it in function scope with the
+  // loader facade installed, exactly like the page does.
+  new Function(`${source}\nreturn window.__ModuleLoader__;`)();
   assert.ok(registration, "the bundle must register one factory");
-  assert.equal(registration.id, "dsh-unlimited-retry");
+
   const exported = registration.factory((specifier) => {
     if (!Object.hasOwn(moduleTable, specifier)) throw new Error(`unexpected require: ${specifier}`);
     return moduleTable[specifier];
   });
-  return { exported, evaluated };
+  return { exported, registration, source };
 }
 
 /**
- * Build a fake client context recording slot registrations.
+ * Build a fake client context recording slot registrations and dictionaries.
+ *
  * @param language - active locale for the bound `t` helper.
  */
 function fakeClientContext(language = "en") {
@@ -90,8 +108,8 @@ function fakeClientContext(language = "en") {
     effect(create, label) {
       const dispose = create();
       const off = typeof dispose === "function" ? dispose : () => {};
-      disposers.push(off);
       off.label = label;
+      disposers.push(off);
       return off;
     },
     locale: {
@@ -122,123 +140,278 @@ function fakeClientContext(language = "en") {
   return { ctx, registered, dictionaries, disposers };
 }
 
-test("the bundle registers a client plugin with a locale and a settings page", async () => {
-  const { exported } = await loadClient();
+/**
+ * Load, apply, and hand back everything a rendering test needs.
+ *
+ * @param language - dictionary to render with.
+ */
+async function boot(language = "en", options = {}) {
+  const { exported, registration, source } = await loadClient(options);
+  const fake = fakeClientContext(language);
+  exported.apply(fake.ctx);
+  const section = fake.registered.find((entry) => entry.options.name === "settings.section");
+  const icon = fake.registered.find((entry) => entry.options.name === "settings.section.icon");
+  const dictionary = fake.dictionaries.find((entry) => entry.namespace === exported.NS);
+  return {
+    exported,
+    registration,
+    source,
+    ...fake,
+    section,
+    icon,
+    dictionary,
+    t: fake.ctx.locale.bind(exported.NS),
+    face: section.options.inject(),
+  };
+}
+
+/** Render the settings page itself, with the feed face and a `t` bound to it. */
+function renderPanel(client, props = {}) {
+  return renderToStaticMarkup(React.createElement(client.section.component, {
+    ...client.face,
+    t: client.t,
+    ...props,
+  }));
+}
+
+/** The `status`/`data`/`error` envelope `RetryFeed.store` carries. */
+function readyState(data, extra = {}) {
+  return {
+    status: "ready",
+    data,
+    error: null,
+    errorCode: null,
+    fetchedAt: Date.now(),
+    consecutiveFailures: 0,
+    ...extra,
+  };
+}
+
+const idsOf = (html) => [...html.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]);
+
+/**
+ * Assert no DOM id is rendered twice.
+ *
+ * Duplicates matter here because every control is wired to its own element by
+ * id: a repeated id silently renames the second control for assistive tech.
+ */
+function assertUniqueIds(html, label) {
+  const ids = idsOf(html);
+  assert.ok(ids.length > 0, `${label}: the panel must render id-carrying controls`);
+  const seen = new Set();
+  const duplicates = [];
+  for (const id of ids) {
+    if (seen.has(id)) duplicates.push(id);
+    seen.add(id);
+  }
+  assert.deepEqual(duplicates, [], `${label}: duplicate DOM id(s): ${duplicates.join(", ")}`);
+  return ids;
+}
+
+/** Assert every aria/for reference resolves to an element rendered beside it. */
+function assertResolvableReferences(html, label) {
+  const ids = new Set(idsOf(html));
+  const refs = [...html.matchAll(/(?:aria-labelledby|aria-controls|aria-describedby|for)="([^"]+)"/g)]
+    .flatMap((match) => match[1].split(/\s+/))
+    .filter((ref) => ref.length > 0);
+  assert.ok(refs.length > 0, `${label}: the panel must label its controls`);
+  const dangling = [...new Set(refs.filter((ref) => !ids.has(ref)))];
+  assert.deepEqual(dangling, [], `${label}: dangling reference(s): ${dangling.join(", ")}`);
+}
+
+// ---------------------------------------------------------------------------
+// Bundle shape
+// ---------------------------------------------------------------------------
+
+test("the bundle registers one factory exporting NS, apply and inject", async () => {
+  const { exported, registration } = await loadClient();
+
+  assert.equal(registration.id, "dsh-unlimited-retry");
+  assert.equal(typeof registration.factory, "function");
+  assert.deepEqual(Object.keys(exported).sort(), ["NS", "apply", "inject"]);
   assert.equal(exported.NS, "unlimitedRetry");
   assert.equal(typeof exported.apply, "function");
   assert.deepEqual(exported.inject, ["slots", "locale"]);
+});
 
-  const fake = fakeClientContext();
-  exported.apply(fake.ctx);
+test("the bundle requires only the two platform seed modules", async () => {
+  const source = await readSource();
+  const specifiers = [...source.matchAll(/require\(\s*"([^"]+)"\s*\)/g)].map((match) => match[1]);
 
-  const dictionary = fake.dictionaries.find((entry) => entry.namespace === "unlimitedRetry");
-  assert.ok(dictionary, "the page must register its own dictionaries");
-  assert.ok(Object.keys(dictionary.values.en).length > 30);
-  assert.ok(Object.keys(dictionary.values.zh).length > 30);
+  assert.ok(specifiers.length >= 2, "the panel must require react and the snapshot store");
+  for (const specifier of specifiers) {
+    assert.ok(
+      PLATFORM_SEEDS.includes(specifier),
+      `unexpected client dependency: ${specifier} (declare it in dsh.client.external or drop it)`,
+    );
+  }
+  assert.deepEqual([...new Set(specifiers)].sort(), ["@deepseek-ai/dsh-client-store", "react"]);
 
-  assert.equal(fake.registered.length, 1);
-  const [{ options, component }] = fake.registered;
+  // The factory must survive on exactly those two seeds: the loader double above
+  // throws on anything else, so a successful load is the positive proof.
+  const { exported } = await loadClient();
+  assert.equal(exported.NS, "unlimitedRetry");
+});
+
+// ---------------------------------------------------------------------------
+// Registration
+// ---------------------------------------------------------------------------
+
+test("apply registers the settings page and its nav icon under one id", async () => {
+  const client = await boot("en");
+  assert.equal(client.registered.length, 2, "the page registers a section and an icon");
+
+  const { options, component } = client.section;
   assert.equal(options.name, "settings.section");
   assert.equal(options.id, "unlimited-retry");
   assert.equal(options.order, 35);
+  assert.equal(options.locale, "unlimitedRetry");
+  assert.equal(typeof component, "function");
+  // The nav label is a thunk so a locale switch relabels without a re-register.
   assert.equal(typeof options.label, "function");
   assert.equal(options.label(), "Retry");
-  assert.equal(typeof component, "function");
 
+  // The page receives one poll feed, shared by every panel instance.
   const face = options.inject();
-  assert.ok(face.feed, "the page receives its poll feed");
-  assert.ok(face.hooks.feed, "the feed is projected as a selector hook");
+  assert.equal(typeof face.feed.start, "function");
+  assert.equal(face.hooks.feed, face.feed.store, "the store is projected as the feed hook");
+  assert.equal(options.inject().feed, face.feed, "inject must not create a second feed");
+
+  const icon = client.icon;
+  assert.equal(icon.options.name, "settings.section.icon");
+  assert.equal(icon.options.id, "unlimited-retry", "the icon replaces the host glyph for this id");
+  assert.equal(icon.options.order, 35);
+  assert.equal(icon.options.locale, "unlimitedRetry");
+
+  // The icon is an inline SVG: no asset request, no <img>, no href.
+  const painted = renderToStaticMarkup(React.createElement(icon.component, { size: 18, active: true }));
+  assert.match(painted, /^<svg/);
+  assert.match(painted, /viewBox="0 0 16 16"/);
+  assert.match(painted, /aria-hidden="true"/);
+  assert.doesNotMatch(painted, /<img|<link|href=|src=/);
 });
 
-test("every English key has a Chinese counterpart", async () => {
-  const { exported } = await loadClient();
-  const fake = fakeClientContext();
-  exported.apply(fake.ctx);
-  const { values } = fake.dictionaries.find((entry) => entry.namespace === "unlimitedRetry");
-  const missing = Object.keys(values.en).filter((key) => typeof values.zh[key] !== "string");
-  assert.deepEqual(missing, [], `untranslated keys: ${missing.join(", ")}`);
-  const extra = Object.keys(values.zh).filter((key) => typeof values.en[key] !== "string");
-  assert.deepEqual(extra, [], `orphan Chinese keys: ${extra.join(", ")}`);
+test("the nav label follows the active locale", async () => {
+  assert.equal((await boot("en")).section.options.label(), "Retry");
+  assert.equal((await boot("zh")).section.options.label(), "重试");
 });
 
-test("no English key leaks a literal placeholder into Chinese copy", async () => {
-  const { exported } = await loadClient();
-  const fake = fakeClientContext();
-  exported.apply(fake.ctx);
-  const { values } = fake.dictionaries.find((entry) => entry.namespace === "unlimitedRetry");
-  // Both dictionaries must use the same placeholder set per key.
+test("apply registers both dictionaries under the plugin namespace", async () => {
+  const client = await boot();
+  assert.ok(client.dictionary, "the page must register its own dictionaries");
+  const { en, zh } = client.dictionary.values;
+  assert.equal(typeof en, "object");
+  assert.equal(typeof zh, "object");
+  assert.ok(Object.keys(en).length > 200, "v5 copy is substantially larger than the 4.x panel");
+  assert.deepEqual(Object.keys(en).sort(), Object.keys(zh).sort(), "both dictionaries carry the same keys");
+});
+
+// ---------------------------------------------------------------------------
+// i18n closure
+// ---------------------------------------------------------------------------
+
+test("every key the panel asks for exists in both dictionaries", async () => {
+  const client = await boot();
+  const source = await readSource();
+  const { en, zh } = client.dictionary.values;
+
+  const literal = [...source.matchAll(/\bt\(\s*"([^"]+)"\s*\)/g)].map((match) => match[1]);
+  const labelKeys = [...source.matchAll(/labelKey:\s*"([^"]+)"/g)].map((match) => match[1]);
+  // Keys resolved through a lookup table (reasons, outcomes, actions) are never
+  // written as a literal `t("...")`, so the table values join the closure.
+  const tableBlocks = [...source.matchAll(/const (?:REASON_KEYS|OUTCOME_KEYS|ACTION_KEYS) = \{([\s\S]*?)\n\s{4}\};/g)]
+    .map((match) => match[1]);
+  const mapped = tableBlocks.flatMap((block) => [...block.matchAll(/:\s*"([A-Za-z][\w-]*)"/g)].map((match) => match[1]));
+
+  assert.ok(literal.length > 150, `the panel should ask for its copy by key (saw ${literal.length})`);
+  assert.deepEqual(labelKeys.length, 4, "the four tabs label themselves by key");
+  assert.equal(tableBlocks.length, 3, "reasons, outcomes and actions each have a lookup table");
+
+  const keys = [...new Set([...literal, ...labelKeys, ...mapped])];
+  const missingEnglish = keys.filter((key) => typeof en[key] !== "string");
+  const missingChinese = keys.filter((key) => typeof zh[key] !== "string");
+  assert.deepEqual(missingEnglish, [], `untranslated (en) keys: ${missingEnglish.join(", ")}`);
+  assert.deepEqual(missingChinese, [], `untranslated (zh) keys: ${missingChinese.join(", ")}`);
+});
+
+test("both dictionaries use the same placeholders for every key", async () => {
+  const { values } = (await boot()).dictionary;
   const placeholders = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
   for (const key of Object.keys(values.en)) {
     assert.deepEqual(
       placeholders(values.en[key]),
       placeholders(values.zh[key]),
-      `placeholder mismatch on "${key}"`,
+      `placeholder mismatch on "${key}": a fill() call would leave a raw "{n}" on screen`,
     );
   }
 });
 
-test("the page renders a live snapshot without touching the DOM", async () => {
-  const { exported } = await loadClient();
-  const fake = fakeClientContext();
-  exported.apply(fake.ctx);
-  const [{ options, component }] = fake.registered;
+test("the same snapshot renders Chinese copy when the locale is Chinese", async () => {
+  const client = await boot("zh");
+  const html = renderPanel(client, { useFeed: () => readyState(sampleSnapshot()) });
 
-  const snapshot = {
-    status: "ready",
-    data: sampleSnapshot(),
-    error: null,
-    errorCode: null,
-    fetchedAt: Date.now(),
-    consecutiveFailures: 0,
-  };
-  const useFeed = () => snapshot;
-  const props = { ...options.inject(), t: fake.ctx.locale.bind("unlimitedRetry"), useFeed };
+  for (const label of ["模型请求重试", "总览", "策略", "活动", "诊断", "等待中的重试", "实际重试顺序", "不设上限"]) {
+    assert.ok(html.includes(label), `Chinese panel must render "${label}"`);
+  }
+  // No English label may leak through the Chinese screen.
+  assert.doesNotMatch(html, />Overview</);
+  assert.doesNotMatch(html, />Waits in flight</);
+});
 
-  const html = renderToStaticMarkup(React.createElement(component, props));
+// ---------------------------------------------------------------------------
+// Static rendering: the four tabs and the v2 cards
+// ---------------------------------------------------------------------------
+
+test("the ready page renders four tabs and the overview cards from a v2 snapshot", async () => {
+  const client = await boot();
+  const html = renderPanel(client, { useFeed: () => readyState(sampleSnapshot()) });
+
+  // Title, tabs, and the overview's cards.
   assert.match(html, /Model request retry/);
-  assert.match(html, /Effective retry ladder/);
-  assert.match(html, /INVALID_REQUEST/);
-  assert.match(html, /NETWORK/);
-  // The page reports the unbounded budget honestly rather than inventing a cap.
-  assert.match(html, /No limit/);
+  for (const label of ["Overview", "Policy", "Activity", "Diagnostics"]) {
+    assert.ok(html.includes(`>${label}</button>`), `tab "${label}" must render`);
+  }
+  assert.match(html, /role="tablist"/);
+  assert.match(html, /role="tabpanel"/);
+  for (const card of ["Waits in flight", "Effective retry ladder", "By failure code", "By provider"]) {
+    assert.ok(html.includes(card), `overview card "${card}" must render`);
+  }
+  assert.ok(html.includes("Scheduled") && html.includes("Performed"), "the stat strip renders");
+  assert.ok(html.includes("v5.0.0 · pid 4242"), "the footer names the running half");
+
+  // The stylesheet also mentions [aria-selected="true"], so the count has to
+  // look at rendered tab buttons, not at raw markup.
+  const markup = html.replace(/<style>[\s\S]*?<\/style>/g, "");
+  const selected = [...markup.matchAll(/role="tab"[^>]*aria-selected="true"/g)];
+  assert.equal(selected.length, 1, "exactly one tab is selected");
 });
 
-test("the page renders Chinese copy when the locale is Chinese", async () => {
-  const { exported } = await loadClient();
-  const fake = fakeClientContext();
-  exported.apply(fake.ctx);
-  const [{ options, component }] = fake.registered;
-
-  const snapshot = {
-    status: "ready",
-    data: sampleSnapshot(),
-    error: null,
-    errorCode: null,
-    fetchedAt: Date.now(),
-    consecutiveFailures: 0,
-  };
-  const zhContext = fakeClientContext("zh");
-  exported.apply(zhContext.ctx);
-  const t = zhContext.ctx.locale.bind("unlimitedRetry");
-  const html = renderToStaticMarkup(React.createElement(component, {
-    ...options.inject(),
-    t,
-    useFeed: () => snapshot,
-  }));
-  assert.match(html, /模型请求重试/);
-  assert.match(html, /实际重试顺序/);
-  assert.match(html, /不设上限/);
+test("every tab renders unique ids and resolvable aria references", async () => {
+  const client = await boot();
+  for (const tab of ["overview", "policy", "activity", "diagnostics"]) {
+    const html = renderPanel(client, { useFeed: () => readyState(sampleSnapshot()), initialTab: tab });
+    const ids = assertUniqueIds(html, tab);
+    assertResolvableReferences(html, tab);
+    assert.ok(
+      ids.some((id) => id.endsWith(`-panel-${tab}`)),
+      `${tab}: the mounted panel must carry the id its tab points at`,
+    );
+  }
 });
 
-test("an unreachable host renders an error state instead of crashing", async () => {
-  const { exported } = await loadClient();
-  const fake = fakeClientContext();
-  exported.apply(fake.ctx);
-  const [{ options, component }] = fake.registered;
+test("the loading state is a skeleton, not a blank page", async () => {
+  const client = await boot();
+  const html = renderPanel(client, { useFeed: () => null });
 
-  const html = renderToStaticMarkup(React.createElement(component, {
-    ...options.inject(),
-    t: fake.ctx.locale.bind("unlimitedRetry"),
+  assert.match(html, /class="duSkeleton"/);
+  assert.match(html, /Reading retry state/);
+  assert.match(html, />Connecting</, "the header says it is still connecting");
+  assert.doesNotMatch(html, /did not answer/, "a pending first poll is not an outage");
+});
+
+test("an unreachable host renders the error state with its cause", async () => {
+  const client = await boot();
+  const html = renderPanel(client, {
     useFeed: () => ({
       status: "error",
       data: null,
@@ -247,299 +420,306 @@ test("an unreachable host renders an error state instead of crashing", async () 
       fetchedAt: 0,
       consecutiveFailures: 5,
     }),
-  }));
-  assert.match(html, /did not answer/);
+  });
+
+  assert.match(html, /role="alert"/);
+  assert.match(html, /did not answer/, "the panel explains what an empty page means");
   assert.match(html, /Failed to fetch/, "the underlying cause stays visible");
+  assert.match(html, />Unreachable</, "the status pill turns red");
 });
 
-test("a read-only composition disables writes but still renders the policy", async () => {
-  const { exported } = await loadClient();
-  const fake = fakeClientContext();
-  exported.apply(fake.ctx);
-  const [{ options, component }] = fake.registered;
+test("one failed poll after a save is not painted as an outage", async () => {
+  const client = await boot();
+  // A config write reloads the host half, so the first poll after a save can
+  // legitimately fail; the last good snapshot must stay on screen.
+  const html = renderPanel(client, {
+    useFeed: () => readyState(sampleSnapshot(), { status: "error", error: "Failed to fetch", consecutiveFailures: 1 }),
+  });
 
-  const data = sampleSnapshot();
-  data.capabilities.canWriteConfig = false;
-  const html = renderToStaticMarkup(React.createElement(component, {
-    ...options.inject(),
-    t: fake.ctx.locale.bind("unlimitedRetry"),
-    useFeed: () => ({
-      status: "ready",
-      data,
-      error: null,
-      errorCode: null,
-      fetchedAt: Date.now(),
-      consecutiveFailures: 0,
-    }),
-  }));
+  assert.doesNotMatch(html, /did not answer/, "one failed poll is not an outage");
+  assert.match(html, /Model request retry/, "the data from the previous poll is still shown");
+});
+
+test("a paused runtime is visible in the header and on the waits card", async () => {
+  const client = await boot();
+  const html = renderPanel(client, {
+    useFeed: () => readyState(snapshotWith({ runtime: { paused: true, pausedAt: new Date().toISOString() } })),
+  });
+
+  assert.match(html, />Paused</, "the header shows the paused pill");
+  assert.match(html, />Resume</, "the pause control flips to Resume");
+  assert.match(html, /New retries are paused/, "the waits card explains what paused means");
+});
+
+test("a read-only composition keeps rendering the policy and says why", async () => {
+  const client = await boot();
+  const html = renderPanel(client, {
+    useFeed: () => readyState(snapshotWith({
+      capabilities: { ...sampleSnapshot().capabilities, canWriteConfig: false },
+    })),
+    initialTab: "policy",
+  });
+
   assert.match(html, /no config editor/i);
+  assert.match(html, /read-only here/i);
+  // The policy is still readable: every control is disabled, not hidden.
+  assert.match(html, /Retry enabled/);
+  assert.match(html, /disabled=""/);
 });
 
-test("the empty activity state is explicit rather than blank", async () => {
-  const { exported } = await loadClient();
-  const fake = fakeClientContext();
-  exported.apply(fake.ctx);
-  const [{ options, component }] = fake.registered;
+// ---------------------------------------------------------------------------
+// Styles
+// ---------------------------------------------------------------------------
 
-  const data = sampleSnapshot();
-  data.stats.totalRetries = 0;
-  data.stats.lastRetryAt = null;
-  data.stats.lastCode = null;
-  data.stats.byCode = [];
-  data.stats.byProvider = [];
-  data.stats.terminalSeen = [];
-  data.stats.recent = [];
+test("the panel styles itself with platform theme tokens only", async () => {
+  const source = await readSource();
+  const start = source.indexOf("const CSS = `");
+  const end = source.indexOf("`;", start);
+  const css = source.slice(start, end);
+  assert.ok(css.length > 5_000, "the panel ships its own stylesheet");
 
-  const html = renderToStaticMarkup(React.createElement(component, {
-    ...options.inject(),
-    t: fake.ctx.locale.bind("unlimitedRetry"),
-    useFeed: () => ({
-      status: "ready",
-      data,
-      error: null,
-      errorCode: null,
-      fetchedAt: Date.now(),
-      consecutiveFailures: 0,
-    }),
-  }));
-  assert.match(html, /No retry has been performed/);
-  assert.match(html, /never/, "the last-retry stat reads 'never', not an empty cell");
-});
-
-test("the panel styles itself with theme tokens only", async () => {
-  const source = await readFile(CLIENT_PATH, "utf8");
-  const css = source.slice(source.indexOf("const CSS = `"), source.indexOf("`;", source.indexOf("const CSS = `")));
-  assert.ok(css.length > 1000, "the panel ships its own stylesheet");
-
-  // Every colour must come from a token, so light/dark and rethemes follow.
-  const colourLiterals = [...css.matchAll(/(?:color|background|border-color|outline)\s*:\s*([^;}]+)/g)]
+  // Every colour comes from a token, so light/dark and rethemes both follow.
+  const colourLiterals = [...css.matchAll(/(?:color|background|background-color|border-color|outline|fill|stroke)\s*:\s*([^;}]+)/g)]
     .map((match) => match[1].trim())
     .filter((value) => /#[0-9a-f]{3,8}\b|\brgba?\(|\bhsla?\(/i.test(value))
     .filter((value) => !value.includes("var(--dsw-"));
   assert.deepEqual(colourLiterals, [], `hard-coded colours: ${colourLiterals.join(" | ")}`);
 
-  // The switch must stay a real switch for assistive technology.
-  assert.match(source, /role: "switch"/);
-  assert.match(source, /"aria-checked"/);
-  // No client package is imported beyond the platform seeds.
-  const requires = [...source.matchAll(/require\("([^"]+)"\)/g)].map((match) => match[1]);
-  for (const specifier of requires) {
+  const tokens = [...new Set([...css.matchAll(/var\((--[a-z0-9-]+)/g)].map((match) => match[1]))];
+  assert.ok(tokens.length > 0, "the panel must consume theme tokens");
+  for (const token of tokens) {
     assert.ok(
-      ["react", "react/jsx-runtime", "@deepseek-ai/dsh-client-store"].includes(specifier),
-      `unexpected client dependency: ${specifier}`,
+      token.startsWith("--dsw-") || token.startsWith("--ds-"),
+      `${token} is not a platform token`,
     );
   }
+
+  // v5 uses the code font token; the 4.x mono token no longer exists.
+  assert.ok(css.includes("--ds-font-family-code"), "the panel uses the platform code font token");
+  assert.equal(source.includes("--dsw-font-family-mono"), false, "the removed 4.x font token must not return");
+
+  // No string is ever turned into markup, and nothing is fetched from an origin.
+  assert.equal(source.includes("dangerouslySetInnerHTML"), false);
+  assert.equal(/https?:\/\//.test(source), false, "the bundle must not reference an external URL");
+  assert.equal(/url\(/.test(css), false, "no stylesheet may load an external resource");
+  assert.equal(/@import/.test(css), false);
+
+  const html = renderPanel(await boot(), { useFeed: () => readyState(sampleSnapshot()) });
+  assert.match(html, /<style>/, "the stylesheet travels with the component");
+  assert.doesNotMatch(html, /<link|<script|src="http/);
 });
 
-/** A representative host snapshot, including the edge cases the panel must survive. */
+// ---------------------------------------------------------------------------
+// Fixtures
+// ---------------------------------------------------------------------------
+
+const DEFAULT_RETRY_CODES = [
+  "EMPTY_RESPONSE",
+  "INVALID_TOOL_ARGUMENTS",
+  "RATE_LIMIT",
+  "SERVER",
+  "TIMEOUT",
+  "TRANSPORT",
+];
+
+/** A representative v2 host snapshot: waits, recent retries, declines, policies. */
 function sampleSnapshot() {
+  const now = Date.now();
+  const ago = (ms) => new Date(now - ms).toISOString();
   return {
-    schemaVersion: 1,
-    plugin: { name: "unlimited-retry", version: "2.0.0", pid: 4242, mountedAt: new Date().toISOString(), uptimeMs: 3_725_000, mounts: 2 },
+    schemaVersion: 2,
+    plugin: {
+      name: "dsh-unlimited-retry",
+      version: "5.0.0",
+      pid: 4242,
+      mountedAt: ago(300_000),
+      uptimeMs: 3_725_000,
+      mounts: 2,
+    },
     config: {
       autoRetry: true,
       maxAttempts: null,
       initialDelayMs: 1000,
-      maxDelayMs: 60000,
+      maxDelayMs: 60_000,
       jitterRatio: 0.2,
       retryWithoutProviderPolicy: true,
+      classifyTransientFailures: true,
+      retryCodes: [...DEFAULT_RETRY_CODES],
+      retryAllCodes: false,
+      maxRetriesPerTurn: 40,
+      maxRetryTimePerTurnMs: 120_000,
       excludeCodes: ["INVALID_REQUEST", "AUTH"],
       recordSessionEvents: true,
       log: true,
     },
-    capabilities: { unlimited: true, retriesEveryCode: false, canWriteConfig: true },
-    ladder: [{ attempt: 1, delayMs: 1000, clamped: false }, { attempt: 2, delayMs: 2000, clamped: false }],
-    recommendedExclude: ["AUTH", "QUOTA", "CONTEXT_OVERFLOW"],
-    knownFailureCodes: ["ABORTED", "RATE_LIMIT", "TIMEOUT", "TRANSPORT"],
-    alwaysTerminalCodes: ["ABORTED"],
+    runtime: { paused: false, pausedAt: null, waitsSkipped: 0, waitsCancelled: 1 },
+    capabilities: {
+      unlimited: true,
+      retriesEveryCode: false,
+      canWriteConfig: true,
+      recordSessionEvents: true,
+      sessionProjection: true,
+      sessionProjectionError: null,
+      diagnostics: true,
+      simulate: true,
+      control: true,
+    },
+    ladder: {
+      local: [
+        { attempt: 1, delayMs: 1000, clamped: false },
+        { attempt: 2, delayMs: 2000, clamped: false },
+        { attempt: 8, delayMs: 60_000, clamped: true },
+      ],
+      providers: [
+        {
+          provider: "deepseek",
+          mode: "normal",
+          maxRetries: 5,
+          retryableCodes: ["TRANSPORT", "TIMEOUT"],
+          initialDelayMs: 500,
+          maxDelayMs: 10_000,
+          jitterRatio: 0.1,
+          seenAt: ago(4000),
+          observations: 3,
+        },
+        {
+          provider: "siliconflow",
+          mode: "always",
+          maxRetries: null,
+          retryableCodes: [],
+          initialDelayMs: 250,
+          maxDelayMs: 5000,
+          jitterRatio: 0,
+          seenAt: ago(9000),
+          observations: 1,
+        },
+      ],
+    },
+    codes: {
+      known: ["ABORTED", "AUTH", "INVALID_REQUEST", "RATE_LIMIT", "TIMEOUT", "TRANSPORT"],
+      harnessRetryable: ["EMPTY_RESPONSE", "INVALID_TOOL_ARGUMENTS", "RATE_LIMIT", "SERVER", "TIMEOUT", "TRANSPORT"],
+      alwaysTerminal: ["ABORTED"],
+      recommendedExclude: ["AUTH", "QUOTA", "CONTEXT_WINDOW_EXCEEDED"],
+      defaultRetry: [...DEFAULT_RETRY_CODES],
+      declineReasons: ["permanent", "unknown-code"],
+    },
     stats: {
-      totalRetries: 12,
-      activeWaits: 1,
+      scheduled: 14,
+      performed: 12,
+      skipped: 2,
+      cancelled: 1,
+      declined: 3,
+      activeWaits: 2,
       sessionsRetrying: 1,
-      lastRetryAt: new Date(Date.now() - 42_000).toISOString(),
-      lastCode: "NETWORK",
+      lastRetryAt: ago(42_000),
+      lastCode: "TRANSPORT",
       lastProvider: "deepseek",
       lastDelayMs: 4000,
       lastAttempt: 3,
-      byCode: [{ code: "NETWORK", count: 9 }, { code: "RATE_LIMITED", count: 3 }],
+      byCode: [{ code: "TRANSPORT", count: 9 }, { code: "RATE_LIMIT", count: 3 }],
       byProvider: [{ provider: "deepseek", count: 12 }],
+      declinesByReason: [{ reason: "permanent", count: 2 }, { reason: "unknown-code", count: 1 }],
       terminalSeen: [{ code: "AUTH", count: 1 }],
       recent: [
-        { at: new Date(Date.now() - 42_000).toISOString(), attempt: 3, code: "NETWORK", provider: "deepseek", delayMs: 4000 },
-        { at: new Date(Date.now() - 96_000).toISOString(), attempt: 2, code: "NETWORK", provider: "deepseek", delayMs: 2000 },
+        {
+          at: ago(42_000),
+          attempt: 3,
+          code: "TRANSPORT",
+          provider: "deepseek",
+          sessionId: "sess_abcdefghijklmnop",
+          turn: 1,
+          step: 2,
+          delayMs: 4000,
+          outcome: "retried",
+        },
+        {
+          at: ago(96_000),
+          attempt: 2,
+          code: "TRANSPORT",
+          provider: "deepseek",
+          sessionId: "sess_abcdefghijklmnop",
+          turn: 1,
+          step: 2,
+          delayMs: 2000,
+          outcome: "cancelled",
+        },
+      ],
+      declines: [
+        {
+          at: ago(60_000),
+          code: "AUTH",
+          provider: "deepseek",
+          reason: "permanent",
+          detail: "credential rejected",
+          message: "invalid api key",
+          turn: 1,
+          step: 1,
+          sessionId: "sess_abcdefghijklmnop",
+        },
       ],
     },
+    waits: [
+      {
+        id: "wait-1",
+        sessionId: "sess_abcdefghijklmnop",
+        attempt: 2,
+        code: "TRANSPORT",
+        provider: "deepseek",
+        turn: 1,
+        step: 2,
+        startedAt: ago(500),
+        delayMs: 4000,
+        remainingMs: 3500,
+        retryId: "retry-1",
+      },
+      {
+        id: "wait-2",
+        sessionId: "sess_overdue",
+        attempt: 1,
+        code: "TIMEOUT",
+        provider: "siliconflow",
+        turn: 1,
+        step: 1,
+        startedAt: ago(10_000),
+        delayMs: 1000,
+        remainingMs: 0,
+        retryId: "retry-2",
+      },
+    ],
   };
 }
 
-test("a reload right after a save is not reported as an outage", async () => {
-  const { exported } = await loadClient();
-  const fake = fakeClientContext();
-  exported.apply(fake.ctx);
-  const [{ options, component }] = fake.registered;
+/** The sample snapshot with one top-level section replaced. */
+function snapshotWith(overrides) {
+  return { ...sampleSnapshot(), ...overrides };
+}
 
-  // The host half reloads on a config write, so the first poll after a save can
-  // legitimately fail. That must not paint a red banner over a successful save.
-  const html = renderToStaticMarkup(React.createElement(component, {
-    ...options.inject(),
-    t: fake.ctx.locale.bind("unlimitedRetry"),
-    useFeed: () => ({
-      status: "error",
-      data: sampleSnapshot(),
-      error: "Failed to fetch",
-      errorCode: null,
-      fetchedAt: Date.now(),
-      consecutiveFailures: 1,
-    }),
-  }));
-  assert.doesNotMatch(html, /did not answer/, "one failed poll is not an outage");
-  // The data itself is still on screen, from the previous successful poll.
-  assert.match(html, /Model request retry/);
-});
+// The host's `capabilities.sessionProjection` is a status string, not a
+// boolean. Treating it as a boolean made a healthy "registered" projection
+// render as "off"; this keeps the two shapes from drifting again.
+test("a registered projection status is not rendered as an unavailable capability", async () => {
+  const client = await boot();
+  const registered = snapshotWith({
+    capabilities: { ...sampleSnapshot().capabilities, sessionProjection: "registered" },
+  });
+  const running = renderPanel(client, {
+    useFeed: () => readyState(registered),
+    initialTab: "diagnostics",
+  });
+  assert.match(running, /projection is mounted/i);
+  assert.doesNotMatch(running, /projection is not available/i);
 
-test("the panel explains the always-terminal rule instead of hiding it", async () => {
-  const { exported } = await loadClient();
-  const fake = fakeClientContext();
-  exported.apply(fake.ctx);
-  const [{ options, component }] = fake.registered;
-
-  const html = renderToStaticMarkup(React.createElement(component, {
-    ...options.inject(),
-    t: fake.ctx.locale.bind("unlimitedRetry"),
-    useFeed: () => ({
-      status: "ready",
-      data: sampleSnapshot(),
-      error: null,
-      errorCode: null,
-      fetchedAt: Date.now(),
-      consecutiveFailures: 0,
-    }),
-  }));
-  // A rule the operator cannot override must be visible, not a mystery.
-  assert.match(html, /ABORTED always stay terminal/);
-  assert.match(html, /cancellation is not a fault/);
-});
-
-test("the code input offers the real Harness vocabulary as suggestions", async () => {
-  const { exported } = await loadClient();
-  const fake = fakeClientContext();
-  exported.apply(fake.ctx);
-  const [{ options, component }] = fake.registered;
-
-  const html = renderToStaticMarkup(React.createElement(component, {
-    ...options.inject(),
-    t: fake.ctx.locale.bind("unlimitedRetry"),
-    useFeed: () => ({
-      status: "ready",
-      data: sampleSnapshot(),
-      error: null,
-      errorCode: null,
-      fetchedAt: Date.now(),
-      consecutiveFailures: 0,
-    }),
-  }));
-  assert.match(html, /<datalist[^>]*id="du-code-options"/);
-  assert.match(html, /value="TIMEOUT"/);
-  assert.match(html, /value="RATE_LIMIT"/);
-});
-
-test("clearing a numeric field does not rewrite it while typing", async () => {
-  const source = await readFile(CLIENT_PATH, "utf8");
-  // A committed value of 0 or 1 on every keystroke makes a field impossible to
-  // retype: the operator deletes the contents and it immediately refills.
-  assert.match(source, /function parseField\(raw, min, max\)/);
-  assert.doesNotMatch(
-    source,
-    /Number\(event\.target\.value\) \|\| 1/,
-    "no handler may coerce an empty field to 1",
-  );
-  assert.match(source, /if \(parsed !== undefined\) patch\(/);
-});
-
-/**
- * Presentation defects that only a rendered panel reveals.
- *
- * ARIA assertions passed while the panel printed two copies of a label and the
- * toggle had no size — the first is invisible to a11y checks because both copies
- * were real, and a zero-size control still has correct attributes.
- */
-
-test("each switch row prints its label exactly once", async () => {
-  const { exported } = await loadClient();
-  const fake = fakeClientContext();
-  exported.apply(fake.ctx);
-  const [{ options, component }] = fake.registered;
-
-  const html = renderToStaticMarkup(React.createElement(component, {
-    ...options.inject(),
-    t: fake.ctx.locale.bind("unlimitedRetry"),
-    useFeed: () => ({ status: "ready", data: sampleSnapshot(), error: null, errorCode: null, fetchedAt: Date.now(), consecutiveFailures: 0 }),
-  }));
-
-  // The row label and the Switch's own copy used to both render, so the visible
-  // text appeared twice. Count the label nodes, not the aria references.
-  for (const label of ["Retry enabled", "Retry without a provider policy"]) {
-    const occurrences = html.split(label).length - 1;
-    assert.equal(occurrences, 1, `"${label}" must appear once, saw ${occurrences}`);
-  }
-});
-
-test("the embedded switch points aria at the row label instead of duplicating it", async () => {
-  const { exported } = await loadClient();
-  const fake = fakeClientContext();
-  exported.apply(fake.ctx);
-  const [{ options, component }] = fake.registered;
-
-  const html = renderToStaticMarkup(React.createElement(component, {
-    ...options.inject(),
-    t: fake.ctx.locale.bind("unlimitedRetry"),
-    useFeed: () => ({ status: "ready", data: sampleSnapshot(), error: null, errorCode: null, fetchedAt: Date.now(), consecutiveFailures: 0 }),
-  }));
-
-  // The reference must resolve to an element that exists, or the control is unnamed.
-  const refs = [...html.matchAll(/aria-labelledby="([^"]+)"/g)].map((m) => m[1]);
-  assert.ok(refs.length > 0, "the toggles must be labelled");
-  for (const ref of refs) {
-    assert.match(html, new RegExp(`id="${ref}"`), `aria-labelledby="${ref}" must resolve to a real element`);
-  }
-});
-
-test("the toggle has the base style a zero-size button would lack", async () => {
-  const source = await readFile(CLIENT_PATH, "utf8");
-  // Only modifier rules existed at one point: background on [aria-checked], the
-  // knob offset, focus ring — but no width/height, so the control rendered as an
-  // invisible zero-size button while every attribute stayed correct.
-  assert.match(source, /\.duSwitch \{[^}]*width: 40px/, "base .duSwitch must size itself");
-  assert.match(source, /\.duSwitch \{[^}]*height: 22px/, "base .duSwitch must size itself");
-  assert.match(source, /\.duSwitch::after \{[^}]*width: 14px/, "the knob must have a size");
-  assert.match(source, /\.duSwitch::after \{[^}]*height: 14px/, "the knob must have a size");
-});
-
-test("the ceiling rung shows the ceiling, not an unrelated delay", async () => {
-  const { exported } = await loadClient();
-  const fake = fakeClientContext();
-  exported.apply(fake.ctx);
-  const [{ options, component }] = fake.registered;
-
-  const snapshot = sampleSnapshot();
-  // A ceiling that cannot be confused with the ladder's first delay.
-  snapshot.config.maxDelayMs = 60_000;
-  snapshot.ladder = [{ attempt: 1, delayMs: 1_000, clamped: false }];
-
-  const html = renderToStaticMarkup(React.createElement(component, {
-    ...options.inject(),
-    t: fake.ctx.locale.bind("unlimitedRetry"),
-    useFeed: () => ({ status: "ready", data: snapshot, error: null, errorCode: null, fetchedAt: Date.now(), consecutiveFailures: 0 }),
-  }));
-
-  // The row used to read "and beyond, every delay capped at 1.0 min" and then
-  // print the ladder's FIRST delay ("1.0 s") in the same row.
-  const row = html.split("and beyond")[1] ?? "";
-  const rowHtml = row.slice(0, row.indexOf("</div></div>"));
-  assert.match(row, /1\.0 min/, "the ceiling itself must appear in the row");
-  assert.doesNotMatch(
-    rowHtml.replace(/1\.0 min/g, ""),
-    /1\.0 s/,
-    "no other delay may appear next to a ceiling label",
-  );
+  const degraded = snapshotWith({
+    capabilities: {
+      ...sampleSnapshot().capabilities,
+      sessionProjection: "service-absent",
+      sessionProjectionError: "sessionProjections is not mounted",
+    },
+  });
+  const html = renderPanel(client, {
+    useFeed: () => readyState(degraded),
+    initialTab: "diagnostics",
+  });
+  assert.match(html, /projection reports service-absent/i);
+  assert.match(html, /sessionProjections is not mounted/);
 });

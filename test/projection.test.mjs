@@ -84,6 +84,14 @@ const { Context } = HARNESS === undefined ? {} : await import(`${HARNESS}/@deeps
 const { default: projectionPlugin } = HARNESS === undefined
   ? {}
   : await import(`${HARNESS}/@deepseek-ai/dsh-session-projection/lib/index.js`);
+// 0.3.0's projection registry declares `sessionData` as a static injection, so
+// mounting the registry alone leaves `root.sessionProjections` undefined and
+// every durable-chain assertion dead (audit D-04). This is the shipped
+// implementation of that service; it needs no persistence backend to hold
+// in-memory state cells.
+const { default: sessionDataPlugin } = HARNESS === undefined
+  ? {}
+  : await import(`${HARNESS}/@deepseek-ai/dsh-session-data-persisted/lib/index.js`);
 const CATALOG = HARNESS === undefined ? undefined : catalogPath();
 const { sessionFormatCatalog } = CATALOG === undefined
   ? {}
@@ -108,6 +116,12 @@ function realishSession(id) {
     inheritedEventCount: 0,
     seq: 0,
     surface: { nodes: [] },
+    // The real Session is read through a ReadonlySessionData view; the registry
+    // keys its cells by `readonlyView()`. Returning the double itself keeps one
+    // identity for both the read and the fold.
+    readonlyView() {
+      return session;
+    },
     snapshotEvents: () => events.slice(),
     eventAt: (seq) => events[Number(seq)],
     append(type, data) {
@@ -123,11 +137,35 @@ function realishSession(id) {
   return session;
 }
 
-/** Mount the shipped projection service on a fresh root context. */
+/** Wait until `predicate` holds, so a mount race is a clear failure, not a flake. */
+async function waitFor(predicate, description) {
+  const deadline = Date.now() + 3_000;
+  while (Date.now() < deadline) {
+    if (predicate()) return;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.fail(`${description} did not happen within 3s`);
+}
+
+/** Read one registered state through the same face the Host uses. */
+function chainState(root, session) {
+  return root.sessionData.getState(session.readonlyView(), "unlimitedRetryChain");
+}
+
+/**
+ * Mount the shipped session-data and projection services on a fresh root.
+ *
+ * Order matters: `dsh-session-projection` injects `sessionData`, so the data
+ * service has to be mounted first.
+ */
 async function projectionRoot() {
   const root = new Context();
+  root.plugin(sessionDataPlugin);
   root.plugin(projectionPlugin);
-  await new Promise((resolve) => setTimeout(resolve, 60));
+  await waitFor(
+    () => root.sessionProjections !== undefined && root.sessionData !== undefined,
+    "the shipped session-data/projection services mounting",
+  );
   return root;
 }
 
@@ -164,10 +202,16 @@ it("the registered state schema round-trips a cell the registry will replay", as
   const session = realishSession("integration-2");
   await fire(app, session);
 
-  // Force a full re-materialization from the recorded log, which is the resume path.
-  const value = root.sessionProjections.stateOf(session, "unlimitedRetryChain");
-  assert.equal(typeof value?.attempt, "number");
-  assert.equal(value.attempt, 1);
+  // Read the same cell the resume path replays: stateVersion 4 is the
+  // persisted form, and the folded value carries the chain coordinates.
+  const entry = chainState(root, session);
+  assert.ok(entry, "the registered chain state must be readable");
+  assert.equal(entry.meta.stateVersion, 4, "the persisted form the registry replays");
+  assert.equal(entry.meta.registered, true);
+  assert.equal(entry.meta.error, false);
+  assert.equal(typeof entry.value?.attempt, "number");
+  assert.equal(entry.value.attempt, 1);
+  assert.equal(entry.value.retryId, session.events.find((event) => event.type === "llm/retry").data.retryId);
 });
 
 it("the ladder dies with its session instead of accumulating per session", async () => {
@@ -180,7 +224,7 @@ it("the ladder dies with its session instead of accumulating per session", async
     const session = realishSession(`integration-many-${index}`);
     const action = await fire(app, session);
     assert.deepEqual(action, { kind: "retry" }, `session ${index} retried independently`);
-    assert.equal(root.sessionProjections.stateOf(session, "unlimitedRetryChain").attempt, 1);
+    assert.equal(chainState(root, session).value.attempt, 1);
   }
 });
 

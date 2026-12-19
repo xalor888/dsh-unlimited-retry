@@ -1,7 +1,7 @@
 {
   "name": "dsh-unlimited-retry",
-  "version": "4.0.1",
-  "description": "Unbounded, chain-correct model-request retry for the DeepSeek Harness agent loop, with a live Settings panel.",
+  "version": "5.0.0",
+  "description": "Unbounded, policy-aware model-request retry for the DeepSeek Harness 0.3 agent loop, with a live diagnostics panel.",
   "keywords": [
     "deepseek",
     "deepseek-harness",
@@ -9,7 +9,8 @@
     "dsh-plugin",
     "retry",
     "backoff",
-    "resilience"
+    "resilience",
+    "observability"
   ],
   "license": "MIT",
   "author": "xalor888 <xalor888@users.noreply.github.com>",
@@ -32,30 +33,35 @@
   },
   "files": [
     "index.js",
+    "src",
     "client.js",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
     "README.md",
     "README.zh.md",
+    "CHANGELOG.md",
     "LICENSE",
     "assets/icon-180.png",
-    "assets/icon-512.png"
+    "assets/icon-512.png",
+    "assets/screenshot-1.png",
+    "assets/screenshot-2.png"
   ],
   "engines": {
-    "node": ">=20",
-    "dsh": ">=0.2.3-0 <0.3.0-0"
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": ">=0.3.0-0 <0.4.0-0"
   },
   "scripts": {
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "test:coverage": "node --test --experimental-test-coverage test/*.test.mjs"
   },
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"
   },
   "devDependencies": {
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "semver": "^7.8.5"
   },
   "dsh": {
@@ -66,7 +72,8 @@
       "platform": "web",
       "immediately": true,
       "inject": [
-        "@deepseek-ai/dsh-client-store",
+        "@deepseek-ai/dsh-client-ui-react",
+        "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-slots",
         "@deepseek-ai/dsh-client-ui-settings-general"
       ]

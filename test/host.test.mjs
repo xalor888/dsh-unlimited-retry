@@ -12,6 +12,8 @@ process.env.DSH_PROFILE = process.env.DSH_PROFILE ?? "web";
 process.env.DSH_PROFILE_DIR = process.env.DSH_PROFILE_DIR ?? `${process.env.HOME}/.dsh/profiles/web`;
 
 const plugin = await import("../index.js");
+const { DEFAULT_RETRY_CODES, HARNESS_RETRYABLE_CODES } = await import("../src/host/constants.js");
+const { normalize } = await import("../src/host/config.js");
 
 /** Build a fake context that records registrations and lets a test fire events. */
 function fakeContext(options = {}) {
@@ -177,13 +179,25 @@ schemaTest("Config is a native schemastery schema with documented defaults", () 
     jitterRatio: 0.2,
     retryWithoutProviderPolicy: true,
     classifyTransientFailures: true,
-    retryCodes: ["EMPTY_RESPONSE", "RATE_LIMIT", "SERVER", "TIMEOUT", "TRANSPORT"],
+    // v5 retries exactly the six codes DSH 0.3.0 itself declares retryable.
+    retryCodes: ["EMPTY_RESPONSE", "INVALID_TOOL_ARGUMENTS", "RATE_LIMIT", "SERVER", "TIMEOUT", "TRANSPORT"],
     retryAllCodes: false,
     maxRetriesPerTurn: 40,
     excludeCodes: [],
     recordSessionEvents: true,
     log: true,
   });
+  // `maxRetryTimePerTurnMs` is the new v5 wall-clock budget. The schema
+  // advertises it, but without an explicit `.default(null)` a validate({}) pass
+  // omits it; both halves are pinned here so the documented default cannot drift
+  // from the value a mount actually runs with.
+  assert.ok("maxRetryTimePerTurnMs" in (plugin.Config.dict ?? {}), "the schema must advertise the v5 time budget");
+  assert.equal(plugin.Config["~standard"].validate({ maxRetryTimePerTurnMs: null }).value.maxRetryTimePerTurnMs, null);
+  assert.equal(normalize({}).maxRetryTimePerTurnMs, null);
+  assert.deepEqual([...normalize({}).retryCodes], [...DEFAULT_RETRY_CODES]);
+  assert.deepEqual([...DEFAULT_RETRY_CODES], [...HARNESS_RETRYABLE_CODES]);
+  assert.equal(DEFAULT_RETRY_CODES.length, 6);
+  assert.ok(DEFAULT_RETRY_CODES.includes("INVALID_TOOL_ARGUMENTS"));
 });
 
 schemaTest("Config rejects a zero attempt limit instead of silently accepting it", () => {
@@ -385,13 +399,30 @@ test("the stats endpoint reports the live read model", async () => {
   routes.get("/unlimited-retry/stats").handler(fakeRequest("GET"), response.res);
   assert.equal(response.status, 200);
   const body = JSON.parse(response.text());
-  assert.equal(body.schemaVersion, 1);
+  assert.equal(body.schemaVersion, 2, "the read model is the v5 snapshot");
   assert.equal(body.plugin.name, "unlimited-retry");
   assert.equal(body.config.maxAttempts, null);
+  assert.equal(body.config.maxRetryTimePerTurnMs, null);
   assert.equal(body.capabilities.unlimited, true);
   assert.equal(body.capabilities.retriesEveryCode, true);
-  assert.ok(Array.isArray(body.ladder) && body.ladder.length > 0);
-  assert.ok(body.recommendedExclude.includes("AUTH"));
+  // The runtime control surface is part of the snapshot, not a separate route.
+  assert.equal(body.runtime.paused, false);
+  assert.equal(body.runtime.pausedAt, null);
+  // The ladder is split into this plugin's rows and the provider policies it saw.
+  assert.ok(Array.isArray(body.ladder.local) && body.ladder.local.length > 0);
+  assert.ok(body.ladder.local.every((row) => typeof row.attempt === "number" && typeof row.delayMs === "number"));
+  assert.deepEqual(body.ladder.providers, []);
+  // Code vocabularies moved under `codes`.
+  assert.ok(Array.isArray(body.codes.harnessRetryable));
+  assert.deepEqual(body.codes.harnessRetryable, [...HARNESS_RETRYABLE_CODES]);
+  assert.ok(body.codes.recommendedExclude.includes("AUTH"));
+  assert.deepEqual(body.codes.alwaysTerminal, ["ABORTED"]);
+  // Counters are the v5 names, and every one is a number.
+  for (const key of ["scheduled", "performed", "skipped", "cancelled", "declined", "activeWaits"]) {
+    assert.equal(typeof body.stats[key], "number", `stats.${key} must be a counter`);
+  }
+  assert.ok(Array.isArray(body.stats.declines), "declines live inside stats in v5");
+  assert.ok(Array.isArray(body.waits));
   await fake.dispose();
 });
 
@@ -425,7 +456,14 @@ test("every panel route declares the Host-owned browser admission", async () => 
   // DSH 0.2.3 admits a route before its handler through webserver/authorize.
   // The handler must not re-check a removed `connection.requestRejection`: doing
   // that refused every panel write with "no admission service".
-  for (const pathname of ["/unlimited-retry/stats", "/unlimited-retry/config", "/unlimited-retry/reset"]) {
+  for (const pathname of [
+    "/unlimited-retry/stats",
+    "/unlimited-retry/config",
+    "/unlimited-retry/reset",
+    "/unlimited-retry/control",
+    "/unlimited-retry/simulate",
+    "/unlimited-retry/diagnostics",
+  ]) {
     assert.equal(routes.get(pathname)?.auth, "required", pathname);
   }
   await fake.dispose();
@@ -436,6 +474,10 @@ test("config writes go through the config editor for an addressable row", async 
   const edits = [];
   const entry = { options: { id: "unlimited-retry", name: "dsh-unlimited-retry" } };
   const fake = fakeContext({
+    // v5 prefers the official entry (`ctx.fiber.entry`) and only falls back to
+    // the editor's own list when the mounting fiber is not the plugin's row.
+    // A foreign fiber exercises that documented fallback.
+    fiber: { entry: { options: { id: "some-other-row", name: "other-plugin" } } },
     services: {
       webServer: { register: (route) => (routes.set(route.path, route), () => {}) },
       configEditor: {
@@ -492,8 +534,11 @@ test("the panel's whole policy body is validated field by field", async () => {
     retryCodes: ["TRANSPORT", "RATE_LIMIT"],
     retryAllCodes: true,
     maxRetriesPerTurn: 18,
+    maxRetryTimePerTurnMs: 120_000,
     excludeCodes: [],
     recordSessionEvents: true,
+    log: true,
+    markerFile: null,
   };
   const response = captureResponse();
   await routes.get("/unlimited-retry/config").handler(
@@ -501,6 +546,10 @@ test("the panel's whole policy body is validated field by field", async () => {
     response.res,
   );
   assert.equal(response.status, 200);
+  // Every panel field must survive the write path. `maxRetryTimePerTurnMs` is
+  // the one v5 added; leaving it out here is how a control could look saved in
+  // the panel while the Host still ran with the previous value.
+  assert.deepEqual(Object.keys(written).sort(), Object.keys(body).sort());
   for (const [key, value] of Object.entries(body)) {
     assert.deepEqual(written[key], value, `${key} must be written, not ignored`);
   }
@@ -569,7 +618,7 @@ test("reset clears the counters it is asked to clear", async () => {
   await fake.fire("agent/request-error", failurePayload(), async () => undefined);
   const before = captureResponse();
   routes.get("/unlimited-retry/stats").handler(fakeRequest("GET"), before.res);
-  assert.ok(JSON.parse(before.text()).stats.totalRetries >= 1);
+  assert.ok(JSON.parse(before.text()).stats.performed >= 1);
 
   const route = routes.get("/unlimited-retry/reset");
   const refused = captureResponse();
@@ -583,14 +632,23 @@ test("reset clears the counters it is asked to clear", async () => {
     accepted.res,
   );
   assert.equal(accepted.status, 200);
-  assert.equal(JSON.parse(accepted.text()).stats.totalRetries, 0);
+  const clearedResponse = JSON.parse(accepted.text()).stats;
+  for (const key of ["scheduled", "performed", "skipped", "cancelled", "declined"]) {
+    assert.equal(clearedResponse[key], 0, `reset must zero stats.${key}`);
+  }
 
   const after = captureResponse();
   routes.get("/unlimited-retry/stats").handler(fakeRequest("GET"), after.res);
   const cleared = JSON.parse(after.text()).stats;
-  assert.equal(cleared.totalRetries, 0);
+  for (const key of ["scheduled", "performed", "skipped", "cancelled", "declined"]) {
+    assert.equal(cleared[key], 0, `reset must zero stats.${key}`);
+  }
   assert.deepEqual(cleared.byCode, []);
+  assert.deepEqual(cleared.byProvider, []);
+  assert.deepEqual(cleared.declinesByReason, []);
+  assert.deepEqual(cleared.declines, []);
   assert.deepEqual(cleared.recent, []);
+  assert.equal(cleared.activeWaits, 0);
   await fake.dispose();
 });
 
@@ -622,12 +680,14 @@ test("an oversized config body is refused with 413", async () => {
   plugin.apply(fake.ctx, {});
 
   const response = captureResponse();
-  const huge = JSON.stringify({ excludeCodes: ["x".repeat(9000)] });
+  // v5 raised the bound from 8 KiB to 16 KiB; the body must exceed the new one.
+  const huge = JSON.stringify({ excludeCodes: ["x".repeat(17_000)] });
   await routes.get("/unlimited-retry/config").handler(
     fakeRequest("POST", { "content-type": "application/json" }, huge),
     response.res,
   );
   assert.equal(response.status, 413);
+  assert.equal(JSON.parse(response.text()).code, "payload-too-large");
   await fake.dispose();
 });
 
@@ -647,7 +707,8 @@ test("counters survive a plugin reload", async () => {
   const response = captureResponse();
   secondRoute.handler(fakeRequest("GET"), response.res);
   const body = JSON.parse(response.text());
-  assert.ok(body.stats.totalRetries >= 1, "counters are process-wide, not per mount");
+  assert.ok(body.stats.scheduled >= 1, "counters are process-wide, not per mount");
+  assert.ok(body.stats.performed >= 1);
   assert.ok(body.plugin.mounts >= 2);
   await second.dispose();
 });
@@ -762,7 +823,9 @@ test("a cancelled request is counted as terminal, not as a silent no-op", async 
   await fake.fire("agent/request-error", failurePayload("aborted"), async () => undefined);
   const after = read();
 
-  assert.equal(after.totalRetries, before.totalRetries, "a cancellation performs no retry");
+  assert.equal(after.performed, before.performed, "a cancellation performs no retry");
+  assert.equal(after.scheduled, before.scheduled, "and schedules no wait");
+  assert.equal(after.declined - before.declined, 1, "the refusal is counted as a decline");
   assert.equal(terminalFor(after, "ABORTED") - terminalFor(before, "ABORTED"), 1,
     "the panel must show that the cancellation was declined");
   await fake.dispose();
@@ -946,10 +1009,11 @@ test("a failing config editor is reported, not thrown out of the route", async (
     fakeRequest("POST", { "content-type": "application/json" }, JSON.stringify({ autoRetry: false })),
     write.res,
   );
-  // 409 is the specific answer: the row could not be resolved, which is a
-  // different condition from a malformed patch (400).
-  assert.ok(write.status === 400 || write.status === 409, `unexpected status ${write.status}`);
-  assert.match(JSON.parse(write.text()).code, /bad-request|not-addressable|no-editor/);
+  // The row IS addressable (the mounting fiber is the plugin's own entry), so
+  // the failure is the write itself: a server-side 500 `write-failed`, never a
+  // thrown exception escaping the route and never a silently accepted patch.
+  assert.equal(write.status, 500, `unexpected status ${write.status}`);
+  assert.equal(JSON.parse(write.text()).code, "write-failed");
   await fake.dispose();
 });
 
@@ -1176,16 +1240,20 @@ test("records stay internally consistent with the counters", async () => {
   for (let index = 0; index < 3; index += 1) await fire();
   const after = readStats();
 
-  const delta = after.totalRetries - before.totalRetries;
+  const delta = after.performed - before.performed;
+  const scheduledDelta = after.scheduled - before.scheduled;
   const codeSum = after.byCode.reduce((total, row) => total + row.count, 0)
     - before.byCode.reduce((total, row) => total + row.count, 0);
   const providerSum = after.byProvider.reduce((total, row) => total + row.count, 0)
     - before.byProvider.reduce((total, row) => total + row.count, 0);
   assert.equal(delta, 3);
+  assert.equal(scheduledDelta, 3, "every performed retry was scheduled first");
   assert.equal(codeSum, 3, "every retry counted once by code");
   assert.equal(providerSum, 3, "and once by provider");
   // Attempts restart per step, so newest-first within one step counts down.
   assert.deepEqual(after.recent.slice(0, 3).map((row) => row.attempt), [3, 2, 1]);
+  // Every activity row carries the outcome the panel renders.
+  assert.ok(after.recent.slice(0, 3).every((row) => row.outcome === "completed"));
   await fake.dispose();
 });
 
@@ -1353,7 +1421,8 @@ test("every decline records a reason the panel can show", async () => {
   const readDeclines = () => {
     const response = captureResponse();
     routes.get("/unlimited-retry/stats").handler(fakeRequest("GET"), response.res);
-    return JSON.parse(response.text()).declines;
+    // v5 nests the decline ring under `stats`.
+    return JSON.parse(response.text()).stats.declines;
   };
   const before = readDeclines().length;
 

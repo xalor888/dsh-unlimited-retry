@@ -4,7 +4,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFile, stat } from "node:fs/promises";
+import { readFile, readdir, stat } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
@@ -15,6 +15,7 @@ const read = (name) => readFile(join(root, name), "utf8");
 test("the manifest declares the bundle patch, the client half, and every runtime file", async () => {
   const manifest = JSON.parse(await read("package.json"));
   assert.equal(manifest.name, "dsh-unlimited-retry");
+  assert.equal(manifest.version, "5.0.0", "the v5 host refactor is a major release");
   assert.equal(manifest.type, "module");
   assert.equal(manifest.dsh.bundle.patch, "./cordis.patch.yml");
   assert.equal(manifest.dsh.client.platform, "web");
@@ -26,10 +27,25 @@ test("the manifest declares the bundle patch, the client half, and every runtime
   assert.equal(manifest.exports["./locale/*.json"], "./locale/*.json");
   assert.equal(manifest.exports["./icon"], "./icon.svg");
 
-  for (const required of ["index.js", "client.js", "cordis.patch.yml", "icon.svg"]) {
+  for (const required of ["index.js", "src", "client.js", "cordis.patch.yml", "icon.svg"]) {
     assert.ok(manifest.files.includes(required), `${required} must be published`);
   }
-  for (const file of ["index.js", "client.js", "cordis.patch.yml", "icon.svg", "locale/en.json", "locale/zh.json"]) {
+  for (const file of [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "icon.svg",
+    "locale/en.json",
+    "locale/zh.json",
+    // The v5 host split: every module the public entry imports must ship.
+    "src/host/constants.js",
+    "src/host/classify.js",
+    "src/host/config.js",
+    "src/host/backoff.js",
+    "src/host/stats.js",
+    "src/host/policy.js",
+    "src/host/http.js",
+  ]) {
     await stat(join(root, file));
   }
 });
@@ -38,6 +54,7 @@ test("the client activation order names only real Harness client packages", asyn
   const manifest = JSON.parse(await read("package.json"));
   const allowed = new Set([
     "@deepseek-ai/dsh-client-store",
+    "@deepseek-ai/dsh-client-ui-react",
     "@deepseek-ai/dsh-client-locale",
     "@deepseek-ai/dsh-client-ui-slots",
     "@deepseek-ai/dsh-client-ui-settings-general",
@@ -46,6 +63,14 @@ test("the client activation order names only real Harness client packages", asyn
   for (const specifier of manifest.dsh.client.inject) {
     assert.ok(allowed.has(specifier), `unexpected activation dependency: ${specifier}`);
   }
+  // The v5 panel renders through the official React/locale/slots/settings
+  // seams; a silently dropped activation dependency turns the page blank.
+  assert.deepEqual(manifest.dsh.client.inject, [
+    "@deepseek-ai/dsh-client-ui-react",
+    "@deepseek-ai/dsh-client-locale",
+    "@deepseek-ai/dsh-client-ui-slots",
+    "@deepseek-ai/dsh-client-ui-settings-general",
+  ]);
 });
 
 test("the bundled patch inserts exactly the row the host module answers to", async () => {
@@ -65,15 +90,18 @@ test("the bundled patch states every config field, because an override replaces 
   // The schema is built from a schemastery copy that ships with the Harness. CI
   // has no Harness, so there is nothing to compare against there — that is a
   // missing prerequisite, not a passing assertion. The patch's own completeness
-  // is still checked below from a fixed list, so coverage never silently drops.
+  // is still checked below from the full documented key list, so coverage never
+  // silently drops.
   const fields = plugin.Config === undefined
     ? ["autoRetry", "maxAttempts", "initialDelayMs", "maxDelayMs", "jitterRatio",
-       "retryWithoutProviderPolicy", "excludeCodes", "recordSessionEvents", "log", "markerFile"]
+       "retryWithoutProviderPolicy", "classifyTransientFailures", "retryCodes", "retryAllCodes",
+       "maxRetriesPerTurn", "maxRetryTimePerTurnMs", "excludeCodes",
+       "recordSessionEvents", "log", "markerFile"]
     : Object.keys(plugin.Config.dict ?? {});
   if (plugin.Config === undefined) {
     t.diagnostic("no Harness schemastery available; checking the patch against the known field list");
   }
-  assert.ok(fields.length >= 8, "the full config surface must be covered either way");
+  assert.equal(fields.length, 15, "the v5 config surface is fifteen keys");
   for (const key of fields) {
     assert.match(patch, new RegExp(`\\n\\s+${key}:`), `bundled patch must restate ${key}`);
   }
@@ -104,16 +132,37 @@ test("the icon is a real SVG within the size budget", async () => {
 });
 
 test("the host module imports nothing outside Node and the Harness", async () => {
-  const source = await read("index.js");
-  const specifiers = [
-    ...source.matchAll(/(?:^|\s)import\(\s*["']([^"']+)["']\s*\)/g),
-    ...source.matchAll(/(?:^|\n)import\s+[^;]*?from\s+["']([^"']+)["']/g),
-  ].map((match) => match[1]);
-  for (const specifier of specifiers) {
-    assert.ok(
-      specifier.startsWith("node:") || specifier === "@deepseek-ai/schemastery",
-      `unexpected host dependency: ${specifier}`,
-    );
+  // The v5 host is `index.js` plus a local `src/host/` tree. A relative import
+  // inside that tree is a first-party module, not a runtime dependency, so the
+  // rule is: Node builtins, Harness packages, and this package's own files.
+  const modules = (await readdir(join(root, "src", "host")))
+    .filter((name) => name.endsWith(".js"))
+    .map((name) => `src/host/${name}`)
+    .sort();
+  assert.ok(modules.length >= 7, "the documented v5 host modules must all be present");
+
+  for (const file of ["index.js", ...modules]) {
+    const source = await read(file);
+    const specifiers = [
+      ...source.matchAll(/(?:^|\s)import\(\s*["']([^"']+)["']\s*\)/g),
+      ...source.matchAll(/(?:^|\n)import\s+[^;]*?from\s+["']([^"']+)["']/g),
+    ].map((match) => match[1]);
+    for (const specifier of specifiers) {
+      assert.ok(
+        specifier.startsWith("node:")
+          || specifier.startsWith("./")
+          || specifier.startsWith("../")
+          || specifier.startsWith("@deepseek-ai/"),
+        `${file}: unexpected host dependency: ${specifier}`,
+      );
+    }
+    if (file === "index.js") {
+      // The public entry owns lifecycle only; its first-party imports must be
+      // exactly the split host modules, never a stray local helper.
+      for (const specifier of specifiers.filter((entry) => entry.startsWith("./"))) {
+        assert.match(specifier, /^\.\/src\/host\/[a-z]+\.js$/, `index.js: unexpected local import ${specifier}`);
+      }
+    }
   }
 });
 
@@ -169,24 +218,47 @@ test("the manifest declares the DSH range the host enforces", async () => {
   const manifest = JSON.parse(await read("package.json"));
   const range = manifest.engines?.dsh;
   assert.equal(typeof range, "string", "engines.dsh is what the host's compatibility preflight reads");
+  assert.equal(range, ">=0.3.0-0 <0.4.0-0", "v5 targets the 0.3.0 host API");
 
   const semver = (await import("node:module")).createRequire(import.meta.url)("semver");
-  // The tested runtime, and its prerelease form, must both satisfy the range.
-  // A lower bound without `-0` silently excludes every prerelease build.
-  for (const runtime of ["0.2.3", "0.2.3-alpha.1"]) {
+  // The tested runtime, its release form, and its prerelease form must all
+  // satisfy the range. A lower bound without `-0` silently excludes every
+  // prerelease build, which is exactly how 0.3.0-rc.* was once locked out.
+  for (const runtime of ["0.3.0", "0.3.0-rc.4", "0.3.0-alpha.1"]) {
     assert.ok(
       semver.satisfies(runtime, range, { includePrerelease: true }),
       `${runtime} must satisfy engines.dsh ${range}`,
     );
   }
-  // 4.0.0 targets the 0.2.3 projection-handle and Session-format contracts; the
-  // earlier releases must not be claimed as compatible.
-  assert.ok(
-    !semver.satisfies("0.2.2-rc.5", range, { includePrerelease: true }),
-    "0.2.2 must be outside engines.dsh after the chain-correctness rewrite",
-  );
-  // A future major must not be silently claimed.
-  assert.ok(!semver.satisfies("0.3.0", range, { includePrerelease: true }));
+  // The 0.2.x host API (old projection handle, old session-data contract) must
+  // not be claimed as compatible by a 5.0.0 bundle.
+  for (const runtime of ["0.2.3", "0.2.3-alpha.2", "0.2.2-rc.5"]) {
+    assert.ok(
+      !semver.satisfies(runtime, range, { includePrerelease: true }),
+      `${runtime} must be outside engines.dsh ${range}`,
+    );
+  }
+  // Nor may the next major be silently claimed.
+  for (const runtime of ["0.4.0", "0.4.0-rc.1", "1.0.0"]) {
+    assert.ok(!semver.satisfies(runtime, range, { includePrerelease: true }));
+  }
+});
+
+test("the manifest declares the Node runtime the host supports", async () => {
+  const manifest = JSON.parse(await read("package.json"));
+  const range = manifest.engines?.node;
+  assert.equal(typeof range, "string", "engines.node is what npm warns the user about");
+
+  const semver = (await import("node:module")).createRequire(import.meta.url)("semver");
+  // The dev runtime (26.x) and the oldest supported 24.x line must both work.
+  for (const runtime of ["24.22.3", "24.23.0", "26.13.1", "26.15.1", "28.0.0"]) {
+    assert.ok(semver.satisfies(runtime, range), `${runtime} must satisfy engines.node ${range}`);
+  }
+  // Neither an unsupported old line, nor the odd-numbered line between the two
+  // supported ones, nor a 24.x below the security floor.
+  for (const runtime of ["20.0.0", "22.0.0", "24.0.0", "24.22.2", "25.0.0", "26.13.0"]) {
+    assert.ok(!semver.satisfies(runtime, range), `${runtime} must be outside engines.node ${range}`);
+  }
 });
 
 test("the DSH badge states the same range engines.dsh declares", async () => {
