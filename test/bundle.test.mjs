@@ -15,7 +15,7 @@ const read = (name) => readFile(join(root, name), "utf8");
 test("the manifest declares the bundle patch, the client half, and every runtime file", async () => {
   const manifest = JSON.parse(await read("package.json"));
   assert.equal(manifest.name, "dsh-unlimited-retry");
-  assert.equal(manifest.version, "6.1.0", "the cockpit revision is a minor release");
+  assert.equal(manifest.version, "6.1.1", "the copy revision is a patch release");
   assert.equal(manifest.type, "module");
   assert.equal(manifest.dsh.bundle.patch, "./cordis.patch.yml");
   assert.equal(manifest.dsh.client.platform, "web");

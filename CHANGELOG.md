@@ -4,6 +4,23 @@ All notable changes to `dsh-unlimited-retry`. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 semantic versioning.
 
+## [6.1.1] — 2026-12-19
+
+Copy pass over the 6.1.0 panel, following the rule that an interface shows what
+the user can do instead of explaining itself.
+
+### Changed
+
+- Field hints are one consequence each, not a sentence of rationale:
+  "Off hands failures to the agent loop", "Empty means no limit; resets each
+  step", "All but cancellations and exclusions", "These go back to the loop".
+- The duplicated session summary beside the tag row is gone; the tags already say
+  it.
+- Card hints that restated their card are removed (waits, reference ladder,
+  declines-by-reason, support bundle, simulator).
+- "Retry is off. Failures go straight back to the agent loop." became "Failures go
+  straight to the agent loop." — the disabled pill already says retry is off.
+
 ## [6.1.0] — 2026-12-19
 
 UI revision of the 6.0.0 cockpit, after using it in a real session. No host or
