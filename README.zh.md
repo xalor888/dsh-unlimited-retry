@@ -6,21 +6,26 @@
 [![npm](https://img.shields.io/npm/v/dsh-unlimited-retry.svg)](https://www.npmjs.com/package/dsh-unlimited-retry)
 [![license](https://img.shields.io/github/license/xalor888/dsh-unlimited-retry.svg)](LICENSE)
 [![node](https://img.shields.io/node/v/dsh-unlimited-retry.svg)](package.json)
-[![dsh](https://img.shields.io/badge/dsh-%3E%3D0.3.0--0%20%3C0.4.0--0-8a2be2.svg)](#兼容性)
+[![dsh](https://img.shields.io/badge/dsh-%3E%3D0.3.0--0%20%3C0.4.0--0%20%7C%7C%20%3E%3D0.4.0--alpha.2%20%3C0.5.0--0-8a2be2.svg)](#兼容性)
 
-为 DeepSeek Harness 0.3 的 agent 循环提供**有预算、会话感知**的模型请求重试，
+> **已归档，不再维护。** DeepSeek Harness 0.4 已内置按 Provider 配置的「重试策略」
+> （设置 → 模型 → Provider → 重试策略），其中「所有错误」模式会持续重试失败的请求，
+> 直到成功或本轮被停止。本仓库仅作只读留档，6.2.0 是最后一个版本。
+
+为 DeepSeek Harness 0.3 / 0.4 的 agent 循环提供**有预算、会话感知**的模型请求重试，
 并内置**会话级重试驾驶舱**与五页签诊断面板。
 
-长时间无人值守的任务，不该因为一次瞬时网络抖动就整轮失败。本插件是
-`agent/request-error` 上**最内层**的恢复层：它只看得见没有任何其他恢复层接手的
-失败，并用指数退避、延迟上限和一整套可见的预算让这些请求继续重试。
+长时间无人值守的任务，不该因为一次瞬时网络抖动就整轮失败。本插件是宿主**请求失败
+事件**上**最内层**的恢复层（0.3.0-rc.4 起是 `agent/request-finish`，此前是
+`agent/request-error`）：它只看得见没有任何其他恢复层接手的失败，并用指数退避、延迟
+上限和一整套可见的预算让这些请求继续重试。
 
 同一个包同时支持 DSH Web 界面和官方桌面客户端（Electron）。6.0.0 补上了此前缺失
 的一块：你不必离开会话、打开设置，就能看见“现在在重试什么、还剩多少预算、怎么
 停”。重试横幅就在输入框上方，会话面板里有「重试」分区，设置页则升级为五页签
 驾驶舱。
 
-> **重试不是无限预算。** 6.1.1 默认不设单步次数上限，但保留了**每轮**重试上限
+> **重试不是无限预算。** 6.2.0 默认不设单步次数上限，但保留了**每轮**重试上限
 > （`maxRetriesPerTurn`，默认 40），并提供可选的**每轮等待预算**
 > （`maxRetryTimePerTurnMs`）。一个错误如果熬过了整轮的所有步骤，到这里就结束。
 > 重试也无法让失效的凭证、耗尽的额度或畸形的请求变成功 —— 它只是给“本来能恢复的
@@ -32,11 +37,11 @@
 
 ## 兼容性
 
-| 要求 | 6.1.1 |
+| 要求 | 6.2.0 |
 |---|---|
-| **DeepSeek Harness** | `>=0.3.0-0 <0.4.0-0`（`engines.dsh`）—— **最后验证于 0.3.0-rc.4** |
+| **DeepSeek Harness** | `>=0.3.0-0 <0.4.0-0 \|\| >=0.4.0-alpha.2 <0.5.0-0`（`engines.dsh`）—— **最后验证于 0.4.0-alpha.2 与 0.3.0-rc.4** |
 | **Node.js** | `^24.22.3 \|\| >=26.13.1`（`engines.node`） |
-| **客户端运行时** | React 19 —— 0.3.0 的 Web / 桌面客户端运行时 |
+| **客户端运行时** | React 19 —— 0.3 / 0.4 的 Web / 桌面客户端运行时 |
 | **界面** | DSH Web 界面（`dsh web`）与官方桌面客户端 |
 | **会话格式** | v4（0.3.0 的 `session-format-v3-to-v4` 读取期校验） |
 | **DSH 0.2.x** | **6.x 不再支持** —— 请停留在 `dsh-unlimited-retry@4.0.1` |
@@ -45,15 +50,26 @@
 `-0` 下界是刻意的：宿主用 `includePrerelease: true` 匹配 `engines.dsh`，只有带预发布
 标记的边界才能接纳 `0.3.0-rc.4` 这类预发布运行时；写成 `>=0.3.0` 会静默排除所有
 0.3.0 预发布版本。README 里的 dsh 徽章同样按 `-0` 边界书写，与 `engines` 逐字一致。
+0.4 线从 `0.4.0-alpha.2` 起算：这是本测试套件实际跑过的第一个 0.4 版本，所以更早的
+0.4 预发布版本不在声明范围内。
 
 DSH **不在启动时强制** `engines.node`；它通过兼容性预检强制 `engines.dsh` 和
 `dsh-*` peer 范围。所以 `engines.node` 是对包管理器和 CI 的诚实声明，不是启动闸门。
 
-### 从 6.0.0 升级
+### 从 6.1.x 升级
 
-`6.1.1` 只改界面：宿主、快照（`schemaVersion: 3`）、投影版本和 15 个配置键都没动，
-升级等于刷新一次页面。横幅变成两行、只留一条进度条；会话面板分区改成四个数字开头；
-**策略 → 显示** 可以在本机隐藏任一界面。
+`6.2.0` 让插件适配 0.4 宿主线，并重做了全部界面。快照（`schemaVersion: 3`）、投影
+版本和 15 个配置键都没动，升级等于重启宿主加刷新一次页面。
+
+- **宿主事件。** DSH 0.3.0-rc.4 把 `agent/request-error` 改名为
+  `agent/request-finish`，成功请求现在也会触发它。插件同时监听两个名字，并且只处理
+  携带失败信息的载荷，所以成功的请求绝不会被重发。
+- **宿主范围。** `engines.dsh` 现在是
+  `>=0.3.0-0 <0.4.0-0 || >=0.4.0-alpha.2 <0.5.0-0`；0.3 的 profile 不改补丁也能继续用。
+- **界面。** 输入框上方的卡片、会话面板分区和设置页共用一套圆角设计系统；宽屏下
+  「会话」页签是左列表右详情。
+- **修复。** 被宿主拒绝的控制请求现在会在输入框卡片上直接显示，而不是只念给屏幕
+  阅读器；卡片的进度条会报告数值；会话面板分区可以直接暂停或恢复重试。
 
 ### 从 5.x 升级
 
@@ -77,14 +93,14 @@ DSH **不在启动时强制** `engines.node`；它通过兼容性预检强制 `e
 升级命令：
 
 ```bash
-# 1) 把插件换到 6.0.0（web profile）。宿主仍在 0.3 线，不需要跟着换。
-dsh plugin --profile web add dsh-unlimited-retry@6.1.1
+# 1) 把插件换到 6.2.0（web profile）。宿主可以留在 0.3 线，也可以升到 0.4.0-alpha.2 及以后。
+dsh plugin --profile web add dsh-unlimited-retry@6.2.0
 
 # 2) 重启宿主，然后硬刷新浏览器（Cmd+Shift+R / Ctrl+F5）。
 ```
 
 **官方桌面客户端**请走 **插件 → 添加插件**，输入
-`dsh-unlimited-retry@6.1.1`；为什么命令行管不了桌面 profile，见
+`dsh-unlimited-retry@6.2.0`；为什么命令行管不了桌面 profile，见
 [装在哪里](#装在哪里)。
 
 如果你是从本仓库安装的，更新检出后重新 link：
@@ -534,7 +550,7 @@ TRANSPORT
 ### 从 npm（推荐）
 
 ```bash
-dsh plugin --profile web add dsh-unlimited-retry@6.1.1
+dsh plugin --profile web add dsh-unlimited-retry@6.2.0
 ```
 
 省略 `@6.0.0` 则安装最新版。
@@ -564,8 +580,8 @@ dsh plugin --profile web add link:/absolute/path/to/dsh-unlimited-retry
 
 | 界面 | 安装方式 |
 |---|---|
-| **DSH Web 界面** | 打开 **插件**，点 **添加插件**，输入 `dsh-unlimited-retry@6.1.1`；或在终端运行 `dsh plugin --profile web add dsh-unlimited-retry@6.1.1` |
-| **官方桌面客户端（Electron）** | 打开 **插件**，点 **添加插件**，输入 `dsh-unlimited-retry@6.1.1` |
+| **DSH Web 界面** | 打开 **插件**，点 **添加插件**，输入 `dsh-unlimited-retry@6.2.0`；或在终端运行 `dsh plugin --profile web add dsh-unlimited-retry@6.2.0` |
+| **官方桌面客户端（Electron）** | 打开 **插件**，点 **添加插件**，输入 `dsh-unlimited-retry@6.2.0` |
 
 对话框接受 npm 包、Git 仓库和本地目录，所以同一个输入框也能填
 `github:xalor888/dsh-unlimited-retry` 或 `link:` 路径。
@@ -604,7 +620,7 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3080/unlimited-retry/s
 最便宜证明，不依赖面板：
 
 ```json
-{"plugin":"unlimited-retry","version":"6.1.1","mountedAt":"…","pid":4242,"config":{…}}
+{"plugin":"unlimited-retry","version":"6.2.0","mountedAt":"…","pid":4242,"config":{…}}
 ```
 
 这里的 `401` 表示路由存在且受保护 —— 宿主端挂载了。`404` 表示路由从未注册：
@@ -957,7 +973,7 @@ DSH_INSTALL_DIR="$HOME/.local/lib/node_modules/@deepseek-ai/dsh" npm test
 
 该变量可以指向 `@deepseek-ai/dsh` 包目录，也可以指向它的 `node_modules`，两种都接受。
 
-CI 在 **Node 24 与 26** 上跑完整套件；另有一个独立 job 安装 **DSH 0.3.0-rc.4**，在它
+CI 在 **Node 24 与 26** 上跑完整套件；另有一个独立 job 安装 **DSH 0.4.0-alpha.2**，在它
 上面跑投影与路由集成测试；最后打包 tarball、断言发布文件集合、装进干净工程、挂载安装
 后的宿主半部，并验证“瞬时失败会重试、取消不会重试”。
 

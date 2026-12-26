@@ -54,7 +54,7 @@ jobs:
           echo "::notice::Real-Harness integration tests run in the integration job."
 
   integration:
-    name: real DSH 0.3.0-rc.4 integration
+    name: real DSH 0.4.0-alpha.2 integration
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -72,7 +72,7 @@ jobs:
           mkdir -p /tmp/dsh-install
           cd /tmp/dsh-install
           npm init -y >/dev/null
-          npm install @deepseek-ai/dsh@0.3.0-rc.4 --no-audit --no-fund
+          npm install @deepseek-ai/dsh@0.4.0-alpha.2 --no-audit --no-fund
 
       - name: Run projection and upgrade tests against it
         env:

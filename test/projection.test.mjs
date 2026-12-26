@@ -178,6 +178,43 @@ function fire(app, session, failure = { message: "x", code: "TRANSPORT" }) {
   );
 }
 
+/** Fire one rc.4+ request failure through the real dispatcher. */
+function fireFinish(app, session, failure = { message: "x", code: "TRANSPORT" }) {
+  return app.waterfall(
+    "agent/request-finish",
+    {
+      agent: { session },
+      turn: 1,
+      step: 1,
+      config: { provider: "provider" },
+      reason: { kind: "error", failure },
+      signal: new AbortController().signal,
+    },
+    async () => undefined,
+  );
+}
+
+it("the rc.4+ event folds durable retries and ignores successful requests", async () => {
+  const root = await projectionRoot();
+  const app = root.extend();
+  plugin.apply(app, { initialDelayMs: 1, maxDelayMs: 2 });
+  const session = realishSession("integration-request-finish");
+
+  assert.deepEqual(await fireFinish(app, session), { kind: "retry" });
+  assert.equal(chainState(root, session)?.value?.attempt, 1);
+  const count = session.events.length;
+  const payload = {
+    agent: { session },
+    turn: 1,
+    step: 1,
+    config: { provider: "provider" },
+    reason: { kind: "message", message: { role: "assistant", content: [] } },
+    signal: new AbortController().signal,
+  };
+  assert.equal(await app.waterfall("agent/request-finish", payload, async () => undefined), undefined);
+  assert.equal(session.events.length, count, "successful requests must not write retry events");
+});
+
 it("against the real registry, maxAttempts bounds the step and a new step resets it", async () => {
   const root = await projectionRoot();
   const app = root.extend();

@@ -4,6 +4,59 @@ All notable changes to `dsh-unlimited-retry`. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 semantic versioning.
 
+## [6.2.0] — 2026-12-26
+
+Host adaptation to the DeepSeek Harness 0.4 line, plus one design system for every
+surface. The snapshot (`schemaVersion: 3`), the projection state version (5), and
+all 15 config keys are unchanged.
+
+**Final release; the repository is archived and no longer maintained.** DeepSeek
+Harness 0.4 now ships a built-in per-provider retry policy (Settings → Models →
+provider → Retry policy) with an `always` mode that retries every failed request
+until success or cancellation.
+
+### Added
+
+- **DSH 0.4 support.** `engines.dsh` is now
+  `>=0.3.0-0 <0.4.0-0 || >=0.4.0-alpha.2 <0.5.0-0`. The suite runs against a real
+  0.4.0-alpha.2 host; earlier 0.4 prereleases are not claimed.
+- **Pause / resume in the Session-panel section.** The section header carries the
+  live state and the same process-wide control the composer card offers.
+
+### Changed
+
+- **The request-failure event.** DSH 0.3.0-rc.4 renamed `agent/request-error` to
+  `agent/request-finish`, which now fires for successful requests as well, with the
+  provider under `config` and the failure under `reason`. The plugin registers
+  both names and acts only on a payload that carries a failure, so earlier 0.3
+  hosts keep working and a success is never re-sent.
+- **One rounded design system.** The composer card, the Session-panel section, and
+  the Settings page share a radius scale, card surfaces, and inset progress
+  tracks. The Settings header is a card with the plugin mark; tables sit in a
+  bordered, rounded container; the Sessions tab is a list beside the detail pane on
+  wide screens and stacks below 680px.
+- **The composer card reads as a status card.** A tinted state dot, the attempt
+  line as a chip, the countdown in its own tile, and a 6px inset progress bar.
+- **The radius scale is the host's.** Corners come from `--dsw-radius-*` and the
+  Settings cards from the host's settings-card fill and stroke, so a retheme
+  moves the plugin with it. Inset tiles use the host's interactive fill, which
+  stays visible in light mode where every background layer is the same white.
+
+### Fixed
+
+- A control request the host refused was announced to screen readers only; the
+  composer card now shows it.
+- The composer card's progress bar was decorative; it now reports its value.
+- The Session-panel section showed three counters in a two-column grid when
+  nothing was waiting; the waiting counter is always present.
+- **Activity tables collapsed at the Settings width.** Eight columns in a ~500px
+  column broke codes and providers into one-letter lines. Below 640px of table
+  width each row becomes a wrapping line of labelled values (a container query,
+  so it follows the panel, not the window).
+- **A not-retried row squeezed its code.** A long reason took the whole row and
+  left `AUTH` one letter per line, in the Sessions tab and in the Session-panel
+  section. The code now keeps its width and the reason wraps.
+
 ## [6.1.1] — 2026-12-19
 
 Copy pass over the 6.1.0 panel, following the rule that an interface shows what

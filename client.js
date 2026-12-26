@@ -1538,18 +1538,23 @@ window.__ModuleLoader__.load({
     // Data marks use the business accent; status colours stay semantic.
     // ---------------------------------------------------------------------
     const CSS = `
-.duRoot { display: flex; flex-direction: column; gap: 16px; padding: 2px 2px 28px; font: inherit;
+.duRoot { display: flex; flex-direction: column; gap: 18px; padding: 2px 2px 28px; font: inherit;
   color: var(--dsw-alias-label-primary); }
 .duRoot *, .duRoot *::before, .duRoot *::after { box-sizing: border-box; }
 
-.duHead { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-.duHeadText { min-width: 0; }
+.duHead { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 16px 18px;
+  border: 1px solid var(--dsw-alias-settings-card-stroke, var(--dsw-alias-border-l2)); border-radius: var(--dsw-radius-xl, 20px);
+  background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-1)); }
+.duHeadIcon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px;
+  border-radius: var(--dsw-radius-md, 12px); color: var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary));
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary)) 12%, transparent); }
+.duHeadText { flex: 1 1 320px; min-width: 0; }
 .duTitleRow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .duTitle { margin: 0; font-size: 18px; line-height: 26px; font-weight: 600; letter-spacing: .01em; }
 .duSub { margin-top: 2px; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary); }
 .duHeadMeta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px;
   font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary); }
-.duHeadActions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; flex-wrap: wrap; }
+.duHeadActions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; flex-wrap: wrap; margin-left: auto; }
 
 .duPill { display: inline-flex; align-items: center; gap: 6px; min-height: 22px; padding: 0 9px; border-radius: 999px;
   border: 1px solid var(--dsw-alias-border-l2); font-size: 11px; line-height: 1; color: var(--dsw-alias-label-secondary); white-space: nowrap; }
@@ -1561,10 +1566,10 @@ window.__ModuleLoader__.load({
 .duPill[data-tone="dirty"] { color: var(--dsw-alias-state-warn-primary); border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 40%, var(--dsw-alias-border-l2)); }
 
 .duBtn { appearance: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  min-height: 32px; padding: 0 12px; border-radius: 7px; border: 1px solid var(--dsw-alias-border-l2);
+  min-height: 32px; padding: 0 14px; border-radius: var(--dsw-radius-sm, 8px); border: 1px solid var(--dsw-alias-border-l2);
   background: transparent; color: inherit; font: inherit; font-size: 12px; line-height: 1; cursor: pointer;
   transition: background .14s ease, border-color .14s ease, opacity .14s ease; }
-.duBtn:hover:not(:disabled) { background: var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-2)); }
+.duBtn:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); }
 .duBtn:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary)); outline-offset: 2px; }
 .duBtn:disabled { opacity: .45; cursor: not-allowed; }
 .duBtn[aria-disabled="true"] { opacity: .6; }
@@ -1575,9 +1580,9 @@ window.__ModuleLoader__.load({
 .duBtn[data-variant="quiet"]:hover:not(:disabled) { color: var(--dsw-alias-label-primary); }
 .duBtn[data-variant="danger"] { color: var(--dsw-alias-state-error-primary); border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 45%, var(--dsw-alias-border-l2)); }
 .duBtn[data-variant="danger"]:hover:not(:disabled) { background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent); }
-.duBtn[data-size="tiny"] { min-height: 32px; padding: 0 9px; font-size: 11px; }
+.duBtn[data-size="tiny"] { min-height: 28px; padding: 0 10px; border-radius: var(--dsw-radius-sm, 8px); font-size: 11px; }
 
-.duNotice { display: flex; align-items: flex-start; gap: 8px; padding: 9px 12px; border-radius: 8px;
+.duNotice { display: flex; align-items: flex-start; gap: 8px; padding: 10px 14px; border-radius: var(--dsw-radius-md, 12px);
   font-size: 12px; line-height: 18px; border: 1px solid var(--dsw-alias-border-l2); }
 .duNotice[data-tone="error"] { color: var(--dsw-alias-state-error-primary);
   border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 42%, transparent);
@@ -1588,7 +1593,7 @@ window.__ModuleLoader__.load({
 .duNotice[data-tone="warn"] { color: var(--dsw-alias-state-warn-primary);
   border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 42%, transparent);
   background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 8%, transparent); }
-.duNotice[data-tone="muted"] { color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-bg-layer-2); }
+.duNotice[data-tone="muted"] { color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-interactive-bg-hover); }
 .duNoticeBody { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .duNoticeDetail { margin-top: 2px; font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, monospace);
   font-size: 11px; opacity: .8; overflow-wrap: anywhere; }
@@ -1597,16 +1602,18 @@ window.__ModuleLoader__.load({
   background: var(--dsw-alias-bg-layer-1); }
 
 .duTabsWrap { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
-.duTabs { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 9px; max-width: 100%;
-  border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-2);
+.duTabs { display: inline-flex; align-items: center; gap: 2px; padding: 4px; border-radius: var(--dsw-radius-md, 12px); max-width: 100%;
+  border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-interactive-bg-hover);
   overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none; }
 .duTabs::-webkit-scrollbar { display: none; }
-.duTab { appearance: none; border: 1px solid transparent; border-radius: 6px; background: transparent; flex: none;
-  color: var(--dsw-alias-label-secondary); font: inherit; font-size: 12px; line-height: 1; min-height: 32px;
-  padding: 0 13px; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; }
+.duTab { appearance: none; border: 1px solid transparent; border-radius: var(--dsw-radius-sm, 8px); background: transparent; flex: none;
+  color: var(--dsw-alias-label-secondary); font: inherit; font-size: 12px; line-height: 1; min-height: 34px;
+  padding: 0 14px; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px;
+  transition: background .14s ease, color .14s ease, border-color .14s ease; }
 .duTab:hover:not([aria-selected="true"]) { color: var(--dsw-alias-label-primary); }
 .duTab[aria-selected="true"] { background: var(--dsw-alias-bg-layer-1); border-color: var(--dsw-alias-border-l2);
-  color: var(--dsw-alias-label-primary); font-weight: 600; }
+  color: var(--dsw-alias-label-primary); font-weight: 600;
+  box-shadow: var(--dsw-elevation-soft, 0 1px 2px transparent); }
 .duTab:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary)); outline-offset: 1px; }
 .duTabDot { width: 5px; height: 5px; border-radius: 50%; background: var(--dsw-alias-state-warn-primary); flex: none; }
 
@@ -1615,28 +1622,29 @@ window.__ModuleLoader__.load({
 .duPageTitle { margin: 0; font-size: 15px; line-height: 22px; font-weight: 600; }
 .duPageHint { margin: 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary); }
 
-.duPolicyStrip { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px;
-  border-radius: 9px; border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-2); }
+.duPolicyStrip { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 14px;
+  border-radius: var(--dsw-radius-md, 12px); border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-interactive-bg-hover); }
 .duPolicyStripLabel { font-size: 11px; line-height: 16px; color: var(--dsw-alias-label-secondary); text-transform: uppercase; letter-spacing: .05em; }
 .duPolicyStripText { flex: 1 1 320px; min-width: 0; font-size: 13px; line-height: 20px; font-weight: 500; }
 
-.duKpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 10px; }
-.duKpi { padding: 10px 12px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 9px;
-  background: var(--dsw-alias-bg-layer-2); min-width: 0; }
+.duKpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(124px, 1fr)); gap: 12px; }
+.duKpi { padding: 12px 14px; border: 1px solid var(--dsw-alias-border-l1); border-radius: var(--dsw-radius-md, 12px);
+  background: var(--dsw-alias-interactive-bg-hover); min-width: 0; }
 .duKpiKey { font-size: 11px; line-height: 16px; color: var(--dsw-alias-label-secondary); }
 .duKpiVal { margin-top: 2px; font-size: 26px; line-height: 32px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .duKpiMeta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 2px; font-size: 11px;
   color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }
 
-.duCard { border: 1px solid var(--dsw-alias-border-l2); border-radius: 10px; background: var(--dsw-alias-bg-layer-1); min-width: 0; }
-.duCardHead { display: flex; align-items: center; gap: 10px; padding: 12px 14px 0; flex-wrap: wrap; }
-.duCardTitle { margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; }
-.duCardHint { padding: 4px 14px 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary); }
-.duCardBody { padding: 12px 14px 14px; min-width: 0; }
+.duCard { border: 1px solid var(--dsw-alias-settings-card-stroke, var(--dsw-alias-border-l2)); border-radius: var(--dsw-radius-xl, 20px);
+  background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-1)); min-width: 0; }
+.duCardHead { display: flex; align-items: center; gap: 10px; padding: 16px 18px 0; flex-wrap: wrap; }
+.duCardTitle { margin: 0; font-size: 15px; line-height: 22px; font-weight: 600; }
+.duCardHint { padding: 4px 18px 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary); }
+.duCardBody { padding: 14px 18px 18px; min-width: 0; }
 
 .duWaitList { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.duWaitRow { display: flex; flex-direction: column; gap: 6px; padding: 9px 10px;
-  border-radius: 8px; background: var(--dsw-alias-bg-layer-2); min-width: 0; }
+.duWaitRow { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px;
+  border-radius: var(--dsw-radius-md, 12px); background: var(--dsw-alias-interactive-bg-hover); min-width: 0; }
 .duWaitTop { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: nowrap; }
 .duWaitSession { flex: 0 1 auto; min-width: 0; max-width: 170px; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, monospace);
@@ -1653,7 +1661,7 @@ window.__ModuleLoader__.load({
 .duWaitTime { flex: none; display: flex; align-items: baseline; gap: 5px; white-space: nowrap;
   font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
 .duWaitProgress { flex: 1 1 auto; min-width: 60px; display: flex; align-items: center; }
-.duWaitTrack { width: 100%; height: 4px; border-radius: 999px; background: var(--dsw-alias-border-l2); overflow: hidden; }
+.duWaitTrack { width: 100%; height: 6px; border-radius: 999px; background: var(--dsw-alias-border-l2); overflow: hidden; }
 .duWaitFill { height: 100%; border-radius: 999px; background: var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary)); }
 .duWaitAction { flex: none; white-space: nowrap; }
 .duWaitBreak { display: none; }
@@ -1671,8 +1679,8 @@ window.__ModuleLoader__.load({
 .duHist { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 5px; align-items: end; height: 112px; }
 .duHistCol { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; min-width: 0; height: 100%; }
 .duHistCount { font-size: 10px; line-height: 13px; color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }
-.duHistTrack { flex: 1; width: 100%; display: flex; align-items: flex-end; border-radius: 4px; background: var(--dsw-alias-bg-layer-2); overflow: hidden; }
-.duHistFill { width: 100%; min-height: 2px; border-radius: 4px 4px 0 0; background: var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary)); }
+.duHistTrack { flex: 1; width: 100%; display: flex; align-items: flex-end; border-radius: var(--dsw-radius-xs, 4px); background: var(--dsw-alias-interactive-bg-hover); overflow: hidden; }
+.duHistFill { width: 100%; min-height: 2px; border-radius: var(--dsw-radius-xs, 4px) var(--dsw-radius-xs, 4px) 0 0; background: var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary)); }
 .duHistLabel { font-size: 9px; line-height: 13px; color: var(--dsw-alias-label-secondary); white-space: nowrap; }
 
 .duBars { display: flex; flex-direction: column; gap: 8px; }
@@ -1687,38 +1695,62 @@ window.__ModuleLoader__.load({
 .duGrid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
 .duGrid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 
-.duTableWrap { overflow-x: auto; }
+.duTableWrap { overflow-x: auto; border: 1px solid var(--dsw-alias-settings-card-stroke, var(--dsw-alias-border-l2));
+  border-radius: var(--dsw-radius-md, 12px); background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-1)); }
 .duTable { width: 100%; border-collapse: collapse; font-size: 12px; }
 .duTable th { text-align: left; font-weight: 500; font-size: 11px; color: var(--dsw-alias-label-secondary);
-  padding: 0 12px 6px 0; white-space: nowrap; }
-.duTable td { padding: 7px 12px 7px 0; border-top: 1px solid var(--dsw-alias-border-l2);
+  padding: 10px 12px; white-space: nowrap; background: var(--dsw-alias-interactive-bg-hover); }
+.duTable td { padding: 9px 12px; border-top: 1px solid var(--dsw-alias-border-l2);
   font-variant-numeric: tabular-nums; vertical-align: top; }
-.duTable th:last-child, .duTable td:last-child { padding-right: 0; }
+.duTable tbody tr:hover td { background: var(--dsw-alias-interactive-bg-hover); }
+.duTable th:last-child, .duTable td:last-child { padding-right: 12px; }
 .duTable td[data-mono="true"] { font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, monospace);
   font-size: 11px; overflow-wrap: anywhere; }
 .duTable td[data-muted="true"] { color: var(--dsw-alias-label-secondary); }
+.duTable td[data-mono="true"], .duTable td[data-muted="true"], .duTableAction { white-space: nowrap; }
+/* The settings column is ~500px wide, which is not enough for eight columns. Below 640px of
+   table width each row becomes a wrapping line of labelled values, so no cell is squeezed
+   into one-letter columns and nothing has to scroll sideways. */
+.duTableWrap { container-type: inline-size; }
+@container (max-width: 640px) {
+  .duTableStack, .duTableStack tbody { display: block; }
+  .duTableStack thead { display: none; }
+  .duTableStack tbody tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 12px; padding: 9px 12px; }
+  .duTableStack tbody tr[hidden] { display: none; }
+  .duTableStack tbody tr + tr { border-top: 1px solid var(--dsw-alias-border-l2); }
+  .duTableStack tbody tr:hover td { background: none; }
+  .duTableStack td { display: inline-flex; align-items: baseline; gap: 6px; padding: 0; border: 0; }
+  .duTableStack td::before { content: attr(data-label); font-size: 11px; color: var(--dsw-alias-label-secondary); }
+  .duTableStack td:not([data-label])::before { content: none; }
+  .duTableStack td[data-wide="true"] { flex: 1 1 200px; min-width: 0; white-space: normal; }
+  .duTableStack td.duTableAction { margin-left: auto; }
+  .duTableStack td.duDetailCell { display: block; padding: 0; }
+  .duTableStack tbody tr:not([hidden]):has(> td.duDetailCell) { display: block; padding: 0 12px 12px; border-top: 0; }
+}
 .duCountdown { font-variant-numeric: tabular-nums; }
 .duNowrap { white-space: nowrap; }
 .duRowActions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.duDetailCell { padding: 0 0 10px; }
-.duDetailBox { padding: 8px 10px; border-radius: 7px; background: var(--dsw-alias-bg-layer-2);
+.duDetailCell { padding: 0 12px 12px; }
+.duDetailBox { padding: 10px 12px; border-radius: var(--dsw-radius-sm, 8px); background: var(--dsw-alias-interactive-bg-hover);
   font-size: 11px; line-height: 17px; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
 .duDetailBox dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 10px; }
 .duDetailBox dt { color: var(--dsw-alias-label-secondary); }
 .duDetailBox dd { margin: 0; color: var(--dsw-alias-label-primary); white-space: pre-wrap; }
 
-.duSessionsGrid { display: flex; flex-direction: column; gap: 14px; align-items: stretch; }
-.duSessionListPanel { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.duSessionsGrid { display: grid; grid-template-columns: minmax(190px, 240px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.duSessionListPanel { display: flex; flex-direction: column; gap: 8px; min-width: 0;
+  padding: 12px; border: 1px solid var(--dsw-alias-settings-card-stroke, var(--dsw-alias-border-l2)); border-radius: var(--dsw-radius-xl, 20px);
+  background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-1)); }
 .duSearchRow { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .duSearchRow .duInput { flex: 1; width: auto; min-width: 0; }
 .duSessionList { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none;
   max-height: 560px; overflow-y: auto; }
 .duSessionItem { appearance: none; display: flex; flex-direction: column; gap: 3px; width: 100%; text-align: left;
-  padding: 8px 10px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: inherit;
-  font: inherit; cursor: pointer; min-width: 0; }
-.duSessionItem:hover { background: var(--dsw-alias-bg-layer-2); }
+  padding: 9px 10px; border-radius: var(--dsw-radius-sm, 8px); border: 1px solid transparent; background: transparent; color: inherit;
+  font: inherit; cursor: pointer; min-width: 0; transition: background .14s ease, border-color .14s ease; }
+.duSessionItem:hover { background: var(--dsw-alias-interactive-bg-hover); }
 .duSessionItem[aria-pressed="true"] { border-color: color-mix(in srgb, var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary)) 45%, var(--dsw-alias-border-l2));
-  background: var(--dsw-alias-bg-layer-2); }
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary)) 8%, var(--dsw-alias-bg-layer-2)); }
 .duSessionItem:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary)); outline-offset: 1px; }
 .duSessionItemTop { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .duSessionItemId { font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, monospace); font-size: 11px;
@@ -1739,7 +1771,7 @@ window.__ModuleLoader__.load({
 .duBudget + .duBudget { margin-top: 4px; }
 .duBudgetLabel { font-size: 11px; line-height: 16px; color: var(--dsw-alias-label-secondary); }
 .duBudgetValue { font-size: 11px; line-height: 16px; font-variant-numeric: tabular-nums; color: var(--dsw-alias-label-primary); }
-.duBudgetTrack { grid-column: 1 / -1; height: 3px; border-radius: 999px; background: var(--dsw-alias-border-l2); overflow: hidden; }
+.duBudgetTrack { grid-column: 1 / -1; height: 4px; border-radius: 999px; background: var(--dsw-alias-border-l2); overflow: hidden; }
 .duBudgetFill { height: 100%; border-radius: 999px; background: var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary)); }
 .duSessionRow { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 6px; align-items: baseline; }
 .duSessionRowIndex { font-size: 10px; line-height: 16px; color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }
@@ -1747,16 +1779,20 @@ window.__ModuleLoader__.load({
 .duSessionOutcome { font-size: 10px; line-height: 16px; color: var(--dsw-alias-label-secondary); white-space: nowrap; }
 .duSessionOutcome[data-outcome="recovered"] { color: var(--dsw-alias-state-success-primary); }
 .duSessionOutcome[data-outcome="declined"] { color: var(--dsw-alias-state-error-primary); }
+.duSessionRow[data-kind="declined"] { grid-template-columns: 30px auto minmax(0, 1fr); }
+.duSessionRow[data-kind="declined"] .duSessionRowCode { white-space: nowrap; overflow-wrap: normal; }
+.duSessionRow[data-kind="declined"] .duSessionOutcome { white-space: normal; }
 .duSessionChain { font-size: 10px; line-height: 15px; color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .duSessionEmpty { color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 17px; }
 
-.duPolicy { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: 720px; min-width: 0; }
-.duPresets { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
-.duPreset { appearance: none; display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 9px 10px;
-  border-radius: 8px; border: 1px solid var(--dsw-alias-border-l2); background: transparent; color: inherit;
-  font: inherit; cursor: pointer; min-width: 0; }
-.duPreset:hover:not(:disabled) { background: var(--dsw-alias-bg-layer-2); }
-.duPreset[aria-pressed="true"] { border-color: color-mix(in srgb, var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary)) 50%, var(--dsw-alias-border-l2)); }
+.duPolicy { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: 760px; min-width: 0; }
+.duPresets { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.duPreset { appearance: none; display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 12px;
+  border-radius: var(--dsw-radius-md, 12px); border: 1px solid var(--dsw-alias-border-l2); background: transparent; color: inherit;
+  font: inherit; cursor: pointer; min-width: 0; transition: background .14s ease, border-color .14s ease; }
+.duPreset:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); }
+.duPreset[aria-pressed="true"] { border-color: color-mix(in srgb, var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary)) 55%, var(--dsw-alias-border-l2));
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary)) 8%, transparent); }
 .duPreset:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary)); outline-offset: 1px; }
 .duPreset:disabled { opacity: .5; cursor: not-allowed; }
 .duPresetName { font-size: 12px; line-height: 18px; font-weight: 600; }
@@ -1764,11 +1800,12 @@ window.__ModuleLoader__.load({
 .duPresetDiff { font-size: 10px; line-height: 15px; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
 .duPreset[aria-pressed="true"] .duPresetDiff { color: var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary)); }
 
-.duSaveBar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 9px 12px;
-  border: 1px solid var(--dsw-alias-border-l2); border-radius: 10px; background: var(--dsw-alias-bg-layer-2);
+.duSaveBar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px;
+  border: 1px solid var(--dsw-alias-settings-card-stroke, var(--dsw-alias-border-l2)); border-radius: var(--dsw-radius-md, 12px);
+  background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-1));
   position: sticky; top: 8px; z-index: 5; box-shadow: var(--dsw-elevation-soft, 0 1px 3px transparent); }
 .duSaveState { flex: 1 1 180px; min-width: 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary);
-  border-radius: 6px; padding: 2px 4px; }
+  border-radius: var(--dsw-radius-xs, 4px); padding: 2px 4px; }
 .duSaveState[data-tone="dirty"] { color: var(--dsw-alias-state-warn-primary); }
 .duSaveState[data-tone="ok"] { color: var(--dsw-alias-state-success-primary); }
 .duSaveState[data-tone="error"] { color: var(--dsw-alias-state-error-primary); }
@@ -1776,7 +1813,7 @@ window.__ModuleLoader__.load({
 
 .duFields { display: flex; flex-direction: column; }
 .duField { display: grid; grid-template-columns: minmax(150px, 240px) minmax(0, 1fr); gap: 4px 16px;
-  align-items: start; padding: 11px 0; }
+  align-items: start; padding: 13px 0; }
 .duField + .duField { border-top: 1px solid var(--dsw-alias-border-l2); }
 .duFieldLabel { font-size: 12px; line-height: 20px; font-weight: 500; }
 .duFieldHint { font-size: 11px; line-height: 17px; color: var(--dsw-alias-label-secondary); }
@@ -1787,8 +1824,8 @@ window.__ModuleLoader__.load({
 .duFieldBlock + .duFieldBlock { border-top: 1px solid var(--dsw-alias-border-l2); }
 .duFieldBlockHead { display: flex; flex-direction: column; gap: 2px; }
 
-.duInput { font: inherit; font-size: 12px; line-height: 1; min-height: 32px; padding: 0 9px;
-  border-radius: 7px; border: 1px solid var(--dsw-alias-border-l2);
+.duInput { font: inherit; font-size: 12px; line-height: 1; min-height: 32px; padding: 0 10px;
+  border-radius: var(--dsw-radius-sm, 8px); border: 1px solid var(--dsw-alias-border-l2);
   background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); width: 120px; }
 .duInput:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary)); outline-offset: 1px; }
 .duInput:disabled { opacity: .5; }
@@ -1796,11 +1833,11 @@ window.__ModuleLoader__.load({
 .duInputWide { width: min(100%, 340px); }
 .duUnit { font-size: 11px; color: var(--dsw-alias-label-secondary); white-space: nowrap; }
 .duUnitExact { font-variant-numeric: tabular-nums; opacity: .8; }
-.duSelect { font: inherit; font-size: 12px; min-height: 32px; padding: 0 8px; border-radius: 7px;
+.duSelect { font: inherit; font-size: 12px; min-height: 32px; padding: 0 8px; border-radius: var(--dsw-radius-sm, 8px);
   border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); }
 .duSelect:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary)); outline-offset: 1px; }
 .duSelect:disabled { opacity: .5; }
-.duTextarea { font: inherit; font-size: 12px; line-height: 18px; padding: 7px 9px; border-radius: 7px;
+.duTextarea { font: inherit; font-size: 12px; line-height: 18px; padding: 8px 10px; border-radius: var(--dsw-radius-sm, 8px);
   border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-base);
   color: var(--dsw-alias-label-primary); width: 100%; min-height: 92px; resize: vertical; }
 .duTextarea:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary)); outline-offset: 1px; }
@@ -1821,7 +1858,7 @@ window.__ModuleLoader__.load({
 .duChips { display: flex; flex-wrap: wrap; gap: 6px; }
 .duChip { display: inline-flex; align-items: center; gap: 4px; min-height: 34px; padding: 0 4px 0 9px;
   border-radius: 999px; border: 1px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-layer-2); font-size: 11px; line-height: 1;
+  background: var(--dsw-alias-interactive-bg-hover); font-size: 11px; line-height: 1;
   font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, monospace); }
 .duChipX { appearance: none; display: inline-flex; align-items: center; justify-content: center;
   width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
@@ -1836,8 +1873,8 @@ window.__ModuleLoader__.load({
 .duInline { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .duInlineTight { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 
-.duFilterBar { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; padding: 10px 12px;
-  border: 1px solid var(--dsw-alias-border-l2); border-radius: 10px; background: var(--dsw-alias-bg-layer-2); }
+.duFilterBar { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; padding: 12px 14px;
+  border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md, 12px); background: var(--dsw-alias-interactive-bg-hover); }
 .duFilterField { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .duFilterLabel { font-size: 11px; line-height: 16px; color: var(--dsw-alias-label-secondary); }
 .duFilterSearch { flex: 1 1 220px; min-width: 0; }
@@ -1845,7 +1882,7 @@ window.__ModuleLoader__.load({
 
 .duTag { display: inline-flex; align-items: center; gap: 4px; min-height: 20px; padding: 0 7px;
   border-radius: 999px; border: 1px solid var(--dsw-alias-border-l2); font-size: 11px; line-height: 1;
-  color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-bg-layer-2); white-space: nowrap; }
+  color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-interactive-bg-hover); white-space: nowrap; }
 .duTag[data-tone="ok"] { color: var(--dsw-alias-state-success-primary);
   border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 40%, var(--dsw-alias-border-l2)); }
 .duTag[data-tone="warn"] { color: var(--dsw-alias-state-warn-primary);
@@ -1857,8 +1894,8 @@ window.__ModuleLoader__.load({
 .duErrorList { margin: 4px 0 0; padding-left: 18px; font-size: 11px; line-height: 17px;
   color: var(--dsw-alias-state-error-primary); }
 
-.duPre { margin: 0; padding: 12px; border-radius: 8px; border: 1px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary);
+.duPre { margin: 0; padding: 14px; border-radius: var(--dsw-radius-md, 12px); border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary);
   font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, monospace);
   font-size: 11px; line-height: 17px; max-height: 360px; overflow: auto; white-space: pre-wrap;
   overflow-wrap: anywhere; }
@@ -1870,17 +1907,18 @@ window.__ModuleLoader__.load({
 .duMetaVal { font-size: 12px; line-height: 18px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .duTags { display: flex; flex-wrap: wrap; gap: 6px; }
 
-.duDetails { border: 1px solid var(--dsw-alias-border-l2); border-radius: 10px; background: var(--dsw-alias-bg-layer-1); }
-.duDetails[open] { padding-bottom: 14px; }
-.duDetails > summary { cursor: pointer; padding: 12px 14px; font-size: 13px; line-height: 20px; font-weight: 600; }
-.duDetails > summary:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary)); outline-offset: -2px; border-radius: 8px; }
-.duDetailsBody { padding: 0 14px; min-width: 0; }
+.duDetails { border: 1px solid var(--dsw-alias-settings-card-stroke, var(--dsw-alias-border-l2)); border-radius: var(--dsw-radius-xl, 20px);
+  background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-1)); }
+.duDetails[open] { padding-bottom: 16px; }
+.duDetails > summary { cursor: pointer; padding: 14px 16px; font-size: 13px; line-height: 20px; font-weight: 600; }
+.duDetails > summary:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary)); outline-offset: -2px; border-radius: var(--dsw-radius-md, 12px); }
+.duDetailsBody { padding: 0 16px; min-width: 0; }
 .duDetailsHint { margin: 0 0 8px; font-size: 11px; line-height: 17px; color: var(--dsw-alias-label-secondary); }
 
 .duLadder { display: flex; flex-direction: column; gap: 4px; }
 .duRung { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 10px;
-  padding: 6px 10px; border-radius: 7px; border: 1px solid transparent;
-  background: var(--dsw-alias-bg-layer-2); font-size: 12px; line-height: 18px; }
+  padding: 8px 12px; border-radius: var(--dsw-radius-sm, 8px); border: 1px solid transparent;
+  background: var(--dsw-alias-interactive-bg-hover); font-size: 12px; line-height: 18px; }
 .duRung[data-current="true"] { border-color: color-mix(in srgb, var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary)) 50%, transparent); }
 .duRungIndex { font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, monospace); font-size: 11px;
   color: var(--dsw-alias-label-secondary); }
@@ -1904,7 +1942,7 @@ window.__ModuleLoader__.load({
 .duFootMeta { font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, monospace); font-size: 11px;
   color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
 
-.duSkeleton { height: 12px; border-radius: 6px;
+.duSkeleton { height: 12px; border-radius: var(--dsw-radius-xs, 4px);
   background: linear-gradient(90deg, var(--dsw-alias-bg-layer-2), var(--dsw-alias-border-l2), var(--dsw-alias-bg-layer-2));
   background-size: 200% 100%; animation: duPulse 1.3s ease-in-out infinite; }
 .duSkeleton + .duSkeleton { margin-top: 8px; }
@@ -1924,62 +1962,74 @@ window.__ModuleLoader__.load({
 
 .duModalBackdrop { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center;
   padding: 20px; background: color-mix(in srgb, var(--dsw-alias-bg-base) 66%, transparent); }
-.duModal { width: min(460px, 100%); max-height: min(80vh, 640px); overflow-y: auto; padding: 18px;
-  border-radius: 14px; border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-1);
+.duModal { width: min(460px, 100%); max-height: min(80vh, 640px); overflow-y: auto; padding: 20px;
+  border-radius: var(--dsw-radius-xl, 20px); border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-1);
   box-shadow: var(--dsw-elevation-prominent, 0 12px 40px transparent); display: flex; flex-direction: column; gap: 12px; }
 .duModalHead { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .duModalTitle { margin: 0; font-size: 15px; line-height: 22px; font-weight: 600; }
 .duModalBody { font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary); }
 .duModalFooter { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 
-/* Session surfaces: a compact banner above the composer and the Session-panel
-   section. One progress bar per banner; budgets stay text, not three mini bars. */
+/* Session surfaces: a rounded status card above the composer and the Session-panel
+   section. One progress bar per card; budgets stay text, not three mini bars. */
 .duInputDock { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start; gap: 4px 12px; width: 100%; min-width: 0; min-height: 50px;
-  padding: 7px 10px 9px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 10px;
+  align-items: center; gap: 6px 12px; width: 100%; min-width: 0; min-height: 56px;
+  padding: 10px 12px 12px; border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-lg, 16px);
   background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary);
   font-size: 12px; line-height: 18px; box-sizing: border-box; overflow: hidden; }
-.duInputDock[data-paused="true"] { border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 35%, var(--dsw-alias-border-l2)); }
-.duDockMain { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.duDockTop { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.duDockDot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--dsw-alias-state-warn-primary); }
-.duDockDot[data-paused="true"] { background: var(--dsw-alias-label-secondary); }
-.duDockTitle { font-weight: 600; flex: none; }
-.duDockMeta { color: var(--dsw-alias-label-secondary); font-size: 11px; min-width: 0;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.duDockTime { margin-left: auto; flex: none; font-variant-numeric: tabular-nums;
-  font-size: 12px; font-weight: 600; color: var(--dsw-alias-label-primary); }
+.duInputDock *, .duInputDock *::before, .duInputDock *::after { box-sizing: border-box; }
+.duInputDock[data-paused="true"] { border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 35%, var(--dsw-alias-border-l2));
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 6%, var(--dsw-alias-bg-layer-1)); }
+.duDockMain { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.duDockTop { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.duDockDot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--dsw-alias-state-warn-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-state-warn-primary) 22%, transparent); }
+.duDockDot[data-paused="true"] { background: var(--dsw-alias-label-secondary); box-shadow: none; }
+.duDockTitle { font-weight: 600; flex: none; font-size: 13px; line-height: 20px; }
+.duDockMeta { color: var(--dsw-alias-label-secondary); font-size: 11px; min-width: 0; padding: 2px 8px;
+  border-radius: 999px; background: var(--dsw-alias-interactive-bg-hover); white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, monospace); }
+.duDockTime { margin-left: auto; flex: none; font-variant-numeric: tabular-nums; padding: 2px 8px;
+  border-radius: var(--dsw-radius-sm, 8px); background: var(--dsw-alias-interactive-bg-hover);
+  font-size: 13px; font-weight: 600; color: var(--dsw-alias-label-primary); }
 .duDockSub { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--dsw-alias-label-secondary);
-  font-size: 10px; line-height: 14px; }
-.duDockBudget { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-variant-numeric: tabular-nums; }
-.duDockActions { display: flex; align-items: center; gap: 4px; flex: none; align-self: center; }
-.duDockActions .duBtn { min-height: 28px; padding: 0 9px; font-size: 11px; }
+  font-size: 11px; line-height: 16px; }
+.duDockBudget { min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.duDockActions { display: flex; align-items: center; gap: 6px; flex: none; align-self: center; }
+.duDockActions .duBtn { min-height: 28px; padding: 0 10px; font-size: 11px; border-radius: var(--dsw-radius-sm, 8px); }
+.duDockError { grid-column: 1 / -1; font-size: 11px; line-height: 16px; color: var(--dsw-alias-state-error-primary);
+  overflow-wrap: anywhere; }
 .duIconBtn { appearance: none; display: inline-flex; align-items: center; justify-content: center; flex: none;
-  width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent;
+  width: 26px; height: 26px; padding: 0; border: 0; border-radius: var(--dsw-radius-sm, 8px); background: transparent;
   color: var(--dsw-alias-label-secondary); font: inherit; font-size: 15px; line-height: 1; cursor: pointer; }
-.duIconBtn:hover { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); }
+.duIconBtn:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
 .duIconBtn:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary)); outline-offset: 1px; }
-.duDockBar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--dsw-alias-border-l2); }
-.duDockFill { height: 100%; background: var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary)); }
+.duDockBar { grid-column: 1 / -1; height: 6px; border-radius: 999px; background: var(--dsw-alias-border-l2); overflow: hidden; }
+.duDockFill { height: 100%; border-radius: 999px; background: var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary)); }
 .duDockFill[data-paused="true"] { background: var(--dsw-alias-label-secondary); }
 @media (max-width: 560px) {
   .duDockMeta[data-secondary="true"] { display: none; }
-  .duInputDock { gap: 3px 8px; }
-  .duDockSub { font-size: 10px; }
-  .duDockActions { gap: 2px; }
-  .duDockActions .duBtn { padding: 0 7px; }
+  .duInputDock { gap: 6px 8px; padding: 10px; }
+  .duDockTime { margin-left: 0; }
+  .duDockActions { gap: 4px; }
+  .duDockActions .duBtn { padding: 0 8px; }
 }
 
 .duSession { display: flex; flex-direction: column; gap: 12px; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-primary); }
-.duSessionStats { display: grid; grid-template-columns: repeat(auto-fit, minmax(54px, 1fr)); gap: 8px; }
-.duSessionStat { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.duSession *, .duSession *::before, .duSession *::after { box-sizing: border-box; }
+.duSessionHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.duSessionState { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-weight: 600; }
+.duSessionState::before { content: ""; width: 7px; height: 7px; border-radius: 50%; flex: none;
+  background: var(--dsw-alias-state-warn-primary); }
+.duSessionState[data-paused="true"]::before { background: var(--dsw-alias-label-secondary); }
+.duSessionStats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.duSessionStat { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 10px;
+  border-radius: var(--dsw-radius-md, 12px); background: var(--dsw-alias-interactive-bg-hover); }
 .duSessionStatValue { font-size: 16px; line-height: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .duSessionStatLabel { font-size: 10px; line-height: 14px; color: var(--dsw-alias-label-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .duSessionStat[data-tone="success"] .duSessionStatValue { color: var(--dsw-alias-state-success-primary); }
 .duSessionStat[data-tone="warn"] .duSessionStatValue { color: var(--dsw-alias-state-warn-primary); }
 .duSessionStat[data-tone="error"] .duSessionStatValue { color: var(--dsw-alias-state-error-primary); }
-.duSessionPaused { color: var(--dsw-alias-state-warn-primary); font-size: 11px; line-height: 16px; }
 .duSessionMeta { color: var(--dsw-alias-label-secondary); font-size: 11px; overflow-wrap: anywhere; }
 .duSessionBlockTitle { margin: 0; }
 
@@ -1992,15 +2042,16 @@ window.__ModuleLoader__.load({
   .duWaitBreak { display: block; flex-basis: 100%; height: 0; }
   .duWaitAction { min-height: 36px; margin-left: auto; }
   .duField { grid-template-columns: 1fr; gap: 6px; }
+  .duSessionsGrid { grid-template-columns: minmax(0, 1fr); }
   .duSessionList { max-height: 240px; }
   .duTabsWrap { overflow: hidden; }
   .duTabs { width: 100%; }
   .duTab { flex: 1 0 auto; justify-content: center; }
-  .duHead { flex-direction: column; }
-  .duKpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .duHeadActions { width: 100%; }
+  .duHead { flex-direction: column; align-items: stretch; padding: 14px; }
+  .duHeadActions { width: 100%; margin-left: 0; }
   .duHeadActions .duBtn { flex: 1 1 auto; }
-  .duSaveBar { top: 4px; border-radius: 10px; }
+  .duKpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .duSaveBar { top: 4px; border-radius: var(--dsw-radius-md, 12px); }
   .duPolicy { max-width: none; }
   .duHist { height: 96px; }
   .duHistLabel { font-size: 8px; }
@@ -2786,6 +2837,7 @@ window.__ModuleLoader__.load({
       const controlReason = controlAllowed ? undefined : t("controlOffline");
 
       return h("header", { className: "duHead" },
+        h("div", { className: "duHeadIcon", "aria-hidden": "true" }, h(RetryIcon, { size: 20 })),
         h("div", { className: "duHeadText" },
           h("div", { className: "duTitleRow" },
             h("h1", { className: "duTitle" }, t("title")),
@@ -3470,6 +3522,7 @@ window.__ModuleLoader__.load({
             declines.map((row, index) => h("div", {
               key: `${row.at}-${index}`,
               className: "duSessionRow",
+              "data-kind": "declined",
             },
               h("span", { className: "duSessionMeta" }, "—"),
               h("span", { className: "duSessionRowCode" }, String(row.code ?? "—")),
@@ -4638,7 +4691,7 @@ window.__ModuleLoader__.load({
         );
       }
       return h("div", { className: "duTableWrap" },
-        h("table", { className: "duTable" },
+        h("table", { className: "duTable duTableStack" },
           h("thead", null,
             h("tr", null, [
               h("th", { key: "w", scope: "col" }, t("colWhen")),
@@ -4657,17 +4710,18 @@ window.__ModuleLoader__.load({
             const open = expanded.has(key);
             return [
               h("tr", { key },
-                h("td", { "data-muted": "true", title: fmt.clock(row.at) }, fmt.relative(row.at, now)),
-                h("td", { "data-mono": "true" }, String(row.attempt ?? "—")),
-                h("td", { "data-mono": "true" }, String(row.code ?? "—")),
-                h("td", { "data-mono": "true" }, String(row.provider ?? "—")),
-                h("td", null, fmt.duration(row.delayMs)),
+                h("td", { "data-muted": "true", "data-label": t("colWhen"), title: fmt.clock(row.at) }, fmt.relative(row.at, now)),
+                h("td", { "data-mono": "true", "data-label": t("colAttempt") }, String(row.attempt ?? "—")),
+                h("td", { "data-mono": "true", "data-label": t("colCode") }, String(row.code ?? "—")),
+                h("td", { "data-mono": "true", "data-label": t("colProvider") }, String(row.provider ?? "—")),
+                h("td", { "data-label": t("colDelay") }, fmt.duration(row.delayMs)),
                 h("td", {
                   "data-mono": "true",
+                  "data-label": t("colSession"),
                   title: typeof row.sessionId === "string" ? row.sessionId : undefined,
                 }, shortenId(row.sessionId)),
-                h("td", { "data-muted": "true" }, outcomeText(t, row.outcome)),
-                h("td", null, h(ExpandButton, {
+                h("td", { "data-muted": "true", "data-label": t("colOutcome") }, outcomeText(t, row.outcome)),
+                h("td", { className: "duTableAction" }, h(ExpandButton, {
                   t,
                   expanded: open,
                   controls: detailId,
@@ -4723,7 +4777,7 @@ window.__ModuleLoader__.load({
       }
       const codes = Array.isArray(retryCodes) ? retryCodes : [];
       return h("div", { className: "duTableWrap" },
-        h("table", { className: "duTable" },
+        h("table", { className: "duTable duTableStack" },
           h("thead", null,
             h("tr", null, [
               h("th", { key: "w", scope: "col" }, t("colWhen")),
@@ -4744,11 +4798,11 @@ window.__ModuleLoader__.load({
             const reason = reasonText(t, row.reason);
             return [
               h("tr", { key },
-                h("td", { "data-muted": "true", title: fmt.clock(row.at) }, fmt.relative(row.at, now)),
-                h("td", { "data-mono": "true", title: row.message ?? undefined }, code.length === 0 ? "—" : code),
-                h("td", { "data-mono": "true" }, String(row.provider ?? "—")),
-                h("td", null, reason),
-                h("td", null, actionable
+                h("td", { "data-muted": "true", "data-label": t("colWhen"), title: fmt.clock(row.at) }, fmt.relative(row.at, now)),
+                h("td", { "data-mono": "true", "data-label": t("colCode"), title: row.message ?? undefined }, code.length === 0 ? "—" : code),
+                h("td", { "data-mono": "true", "data-label": t("colProvider") }, String(row.provider ?? "—")),
+                h("td", { "data-label": t("colReason"), "data-wide": "true" }, reason),
+                h("td", { className: "duTableAction" }, actionable
                   ? h("button", {
                       type: "button",
                       className: "duBtn",
@@ -4759,7 +4813,7 @@ window.__ModuleLoader__.load({
                       onClick: () => onRetryCode(code),
                     }, t("retryThisCode"))
                   : null),
-                h("td", null, h(ExpandButton, {
+                h("td", { className: "duTableAction" }, h(ExpandButton, {
                   t,
                   expanded: open,
                   controls: detailId,
@@ -5796,55 +5850,72 @@ window.__ModuleLoader__.load({
         h("div", {
           className: "duInputDock",
           "data-paused": paused ? "true" : "false",
+          role: "group",
+          "aria-label": paused ? t("dockPaused") : t("dockRetrying"),
         }, [
-        h("div", { key: "main", className: "duDockMain" }, [
-          h("div", { key: "top", className: "duDockTop" }, [
-            h("span", { key: "dot", className: "duDockDot", "data-paused": paused ? "true" : "false", "aria-hidden": "true" }),
-            h("span", {
-              key: "title",
-              className: "duDockTitle",
-              role: "status",
-              "aria-live": "polite",
-            }, paused ? t("dockPaused") : t("dockRetrying")),
-            first === undefined ? null : h("span", { key: "meta", className: "duDockMeta", "data-secondary": "true", title: `${first.code} · ${first.provider}` },
-              `${first.code} · ${first.provider} · ${fmt.fill(t("dockAttempt"), { n: first.attempt })}`),
-            waits.length > 1 ? h("span", { key: "more", className: "duDockMeta", "data-secondary": "true" },
-              fmt.fill(t("dockMore"), { n: waits.length - 1 })) : null,
-            first === undefined ? null : h("span", { key: "time", className: "duDockTime", title: t("colRemaining") }, fmt.duration(remaining)),
+          h("div", { key: "main", className: "duDockMain" }, [
+            h("div", { key: "top", className: "duDockTop" }, [
+              h("span", { key: "dot", className: "duDockDot", "data-paused": paused ? "true" : "false", "aria-hidden": "true" }),
+              h("span", {
+                key: "title",
+                className: "duDockTitle",
+                role: "status",
+                "aria-live": "polite",
+              }, paused ? t("dockPaused") : t("dockRetrying")),
+              first === undefined ? null : h("span", { key: "meta", className: "duDockMeta", "data-secondary": "true", title: `${first.code} · ${first.provider}` },
+                `${first.code} · ${first.provider} · ${fmt.fill(t("dockAttempt"), { n: first.attempt })}`),
+              waits.length > 1 ? h("span", { key: "more", className: "duDockMeta", "data-secondary": "true" },
+                fmt.fill(t("dockMore"), { n: waits.length - 1 })) : null,
+              first === undefined ? null : h("span", { key: "time", className: "duDockTime", title: t("colRemaining") }, fmt.duration(remaining)),
+            ]),
+            h("div", { key: "budget", className: "duDockSub" },
+              h("span", { className: "duDockBudget" }, budgetText)),
           ]),
-          h("span", { key: "budget", className: "duDockSub", title: budgetText }, budgetText),
-        ]),
-        error === null ? null : h("span", { key: "error", className: "duSrOnly", role: "alert" }, `${t("controlFailed")} ${error}`),
-        h("div", { key: "actions", className: "duDockActions" }, [
-          first === undefined ? null : h("button", {
-            key: "now",
-            type: "button",
-            className: "duBtn",
-            "data-size": "tiny",
-            title: feedOffline ? t("controlOffline") : undefined,
-            disabled: pending !== null || feedOffline,
-            onClick: () => { void control("retry-now", first.id); },
-          }, t("dockRetryNow")),
-          h("button", {
-            key: "pause",
-            type: "button",
-            className: "duBtn",
-            "data-size": "tiny",
-            title: feedOffline ? t("controlOffline") : t("pauseScope"),
-            disabled: pending !== null || feedOffline,
-            onClick: () => { void control(paused ? "resume" : "pause"); },
-          }, paused ? t("dockResume") : t("dockPause")),
-          h("button", {
-            key: "hide",
-            type: "button",
-            className: "duIconBtn",
-            "aria-label": t("dockHide"),
-            title: t("dockHide"),
-            onClick: () => setDisplayPref("dock", false),
-          }, "×"),
-        ]),
-        h("div", { key: "bar", className: "duDockBar", "aria-hidden": "true" },
-          h("div", {
+          h("div", { key: "actions", className: "duDockActions" }, [
+            first === undefined ? null : h("button", {
+              key: "now",
+              type: "button",
+              className: "duBtn",
+              "data-size": "tiny",
+              "data-variant": "primary",
+              title: feedOffline ? t("controlOffline") : undefined,
+              disabled: pending !== null || feedOffline,
+              onClick: () => { void control("retry-now", first.id); },
+            }, t("dockRetryNow")),
+            h("button", {
+              key: "pause",
+              type: "button",
+              className: "duBtn",
+              "data-size": "tiny",
+              title: feedOffline ? t("controlOffline") : t("pauseScope"),
+              disabled: pending !== null || feedOffline,
+              onClick: () => { void control(paused ? "resume" : "pause"); },
+            }, paused ? t("dockResume") : t("dockPause")),
+            h("button", {
+              key: "hide",
+              type: "button",
+              className: "duIconBtn",
+              "aria-label": t("dockHide"),
+              title: t("dockHide"),
+              onClick: () => setDisplayPref("dock", false),
+            }, "×"),
+          ]),
+          // A refused control has to be seen, not just announced: the operator
+          // is looking at this card when they press the button.
+          error === null ? null : h("div", { key: "error", className: "duDockError", role: "alert" },
+            `${t("controlFailed")} ${error}`),
+          first === undefined ? null : h("div", {
+            key: "bar",
+            className: "duDockBar",
+            role: "progressbar",
+            "aria-label": fmt.fill(t("waitProgress"), {
+              done: fmt.duration(Math.max(0, total - remaining)),
+              total: fmt.duration(total),
+            }),
+            "aria-valuemin": 0,
+            "aria-valuemax": 100,
+            "aria-valuenow": Math.round(percent),
+          }, h("div", {
             className: "duDockFill",
             "data-paused": paused ? "true" : "false",
             style: { width: `${percent}%` },
@@ -5909,21 +5980,32 @@ window.__ModuleLoader__.load({
       return h(React.Fragment, null,
         h("style", { key: "css" }, CSS),
         h("div", { className: "duSession" }, [
-        h("span", {
-          key: "live",
-          className: "duSrOnly",
-          role: "status",
-          "aria-live": "polite",
-        }, paused ? t("dockPaused") : active > 0 ? t("dockRetrying") : t("sessionNoWait")),
+        h("div", { key: "head", className: "duSessionHead" }, [
+          h("span", {
+            key: "state",
+            className: "duSessionState",
+            "data-paused": paused ? "true" : "false",
+            role: "status",
+            "aria-live": "polite",
+          }, paused ? t("dockPaused") : active > 0 ? t("dockRetrying") : t("sessionNoWait")),
+          h("button", {
+            key: "pause",
+            type: "button",
+            className: "duBtn",
+            "data-size": "tiny",
+            title: feedOffline ? t("controlOffline") : t("pauseScope"),
+            disabled: pending !== null || feedOffline,
+            onClick: () => { void control(paused ? "resume" : "pause"); },
+          }, paused ? t("dockResume") : t("dockPause")),
+        ]),
         error === null ? null : h("div", { key: "error", className: "duError", role: "alert" },
           `${t("controlFailed")} ${error}`),
         h("div", { key: "stats", className: "duSessionStats" }, [
           h(SessionStat, { key: "retried", value: fmt.count(session.scheduled ?? 0), label: t("statRetried") }),
           h(SessionStat, { key: "recovered", value: fmt.count(session.recovered ?? 0), label: t("statRecovered"), tone: "success" }),
           h(SessionStat, { key: "declined", value: fmt.count(session.declined ?? 0), label: t("statDeclined"), tone: (session.declined ?? 0) > 0 ? "error" : undefined }),
-          active > 0 ? h(SessionStat, { key: "waiting", value: fmt.count(active), label: t("statWaiting"), tone: "warn" }) : null,
+          h(SessionStat, { key: "waiting", value: fmt.count(active), label: t("statWaiting"), tone: active > 0 ? "warn" : undefined }),
         ]),
-        paused ? h("div", { key: "paused", className: "duSessionPaused" }, t("dockPaused")) : null,
         h("div", { key: "budget", className: "duSessionBlock" }, [
           h("h3", { key: "title", className: "duSessionBlockTitle" }, t("sessionBudget")),
           ...sessionBudgets(session, t, fmt).map((row) => h(BudgetMeter, {
@@ -5976,6 +6058,7 @@ window.__ModuleLoader__.load({
           ...declines.map((row, index) => h("div", {
             key: `${row.at}-${index}`,
             className: "duSessionRow",
+            "data-kind": "declined",
           }, [
             h("span", { key: "n", className: "duSessionRowIndex" }, "—"),
             h("span", { key: "c", className: "duSessionRowCode" }, row.code),

@@ -15,7 +15,7 @@ const read = (name) => readFile(join(root, name), "utf8");
 test("the manifest declares the bundle patch, the client half, and every runtime file", async () => {
   const manifest = JSON.parse(await read("package.json"));
   assert.equal(manifest.name, "dsh-unlimited-retry");
-  assert.equal(manifest.version, "6.1.1", "the copy revision is a patch release");
+  assert.equal(manifest.version, "6.2.0", "the 0.4 host adaptation is a minor release");
   assert.equal(manifest.type, "module");
   assert.equal(manifest.dsh.bundle.patch, "./cordis.patch.yml");
   assert.equal(manifest.dsh.client.platform, "web");
@@ -232,13 +232,17 @@ test("the manifest declares the DSH range the host enforces", async () => {
   const manifest = JSON.parse(await read("package.json"));
   const range = manifest.engines?.dsh;
   assert.equal(typeof range, "string", "engines.dsh is what the host's compatibility preflight reads");
-  assert.equal(range, ">=0.3.0-0 <0.4.0-0", "v5 targets the 0.3.0 host API");
+  assert.equal(
+    range,
+    ">=0.3.0-0 <0.4.0-0 || >=0.4.0-alpha.2 <0.5.0-0",
+    "6.2.0 keeps the 0.3 line and adds the 0.4 line it was verified against",
+  );
 
   const semver = (await import("node:module")).createRequire(import.meta.url)("semver");
   // The tested runtime, its release form, and its prerelease form must all
   // satisfy the range. A lower bound without `-0` silently excludes every
   // prerelease build, which is exactly how 0.3.0-rc.* was once locked out.
-  for (const runtime of ["0.3.0", "0.3.0-rc.4", "0.3.0-alpha.1"]) {
+  for (const runtime of ["0.3.0", "0.3.0-rc.4", "0.3.0-rc.5", "0.3.0-alpha.1", "0.4.0-alpha.2", "0.4.0-rc.1", "0.4.0"]) {
     assert.ok(
       semver.satisfies(runtime, range, { includePrerelease: true }),
       `${runtime} must satisfy engines.dsh ${range}`,
@@ -252,8 +256,9 @@ test("the manifest declares the DSH range the host enforces", async () => {
       `${runtime} must be outside engines.dsh ${range}`,
     );
   }
-  // Nor may the next major be silently claimed.
-  for (const runtime of ["0.4.0", "0.4.0-rc.1", "1.0.0"]) {
+  // The 0.4 prerelease the suite never ran against stays out, and so does the
+  // next minor: a range may only claim what was verified.
+  for (const runtime of ["0.4.0-alpha.1", "0.5.0-alpha.1", "0.5.0", "1.0.0"]) {
     assert.ok(!semver.satisfies(runtime, range, { includePrerelease: true }));
   }
 });

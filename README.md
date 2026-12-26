@@ -6,15 +6,23 @@
 [![npm](https://img.shields.io/npm/v/dsh-unlimited-retry.svg)](https://www.npmjs.com/package/dsh-unlimited-retry)
 [![license](https://img.shields.io/github/license/xalor888/dsh-unlimited-retry.svg)](LICENSE)
 [![node](https://img.shields.io/node/v/dsh-unlimited-retry.svg)](package.json)
-[![dsh](https://img.shields.io/badge/dsh-%3E%3D0.3.0--0%20%3C0.4.0--0-8a2be2.svg)](#compatibility)
+[![dsh](https://img.shields.io/badge/dsh-%3E%3D0.3.0--0%20%3C0.4.0--0%20%7C%7C%20%3E%3D0.4.0--alpha.2%20%3C0.5.0--0-8a2be2.svg)](#compatibility)
 
-Budgeted, session-aware model-request retry for the DeepSeek Harness 0.3 agent
-loop, with an **in-session retry cockpit** and a five-tab diagnostics panel.
+> **Archived — no longer maintained.** DeepSeek Harness 0.4 ships a built-in
+> per-provider Retry policy (Settings → Models → provider → Retry policy), with
+> an `always` mode that retries every failed request until it succeeds or the
+> turn is stopped. This repository is read-only for reference; 6.2.0 is the
+> final release.
+
+Budgeted, session-aware model-request retry for the DeepSeek Harness 0.3 / 0.4
+agent loop, with an **in-session retry cockpit** and a five-tab diagnostics panel.
 
 A long unattended run should not die because one request hit a transient network
-error. This plugin is the **innermost** recovery layer on `agent/request-error`:
-it only ever sees failures that no other layer handled, and it keeps those
-retrying with exponential backoff, a delay ceiling, and a visible budget.
+error. This plugin is the **innermost** recovery layer on the host's
+request-failure event (`agent/request-finish` on 0.3.0-rc.4 and later,
+`agent/request-error` before it): it only ever sees failures that no other layer
+handled, and it keeps those retrying with exponential backoff, a delay ceiling,
+and a visible budget.
 
 The same package supports both the DSH Web UI and the official desktop client
 (Electron). 6.0.0 added the part that was missing: you no longer have to leave the
@@ -22,7 +30,7 @@ conversation and open Settings to see what is retrying, how much budget is left,
 or to stop it. The retry banner sits above the input, the Session panel carries a
 Retry section, and the Settings page is now a five-tab cockpit.
 
-> **Retry is not an unlimited budget.** 6.1.1 sets no per-step attempt limit by
+> **Retry is not an unlimited budget.** 6.2.0 sets no per-step attempt limit by
 > default, but it keeps a per-turn retry ceiling (`maxRetriesPerTurn`, 40 by
 > default) and offers a per-turn waiting budget (`maxRetryTimePerTurnMs`). A fault
 > that survives every step of a turn stops there. Retrying cannot make a broken
@@ -37,11 +45,11 @@ own.</sub>
 
 ## Compatibility
 
-| Requirement | 6.1.1 |
+| Requirement | 6.2.0 |
 |---|---|
-| **DeepSeek Harness** | `>=0.3.0-0 <0.4.0-0` (`engines.dsh`) — **last verified against 0.3.0-rc.4** |
+| **DeepSeek Harness** | `>=0.3.0-0 <0.4.0-0 \|\| >=0.4.0-alpha.2 <0.5.0-0` (`engines.dsh`) — **last verified against 0.4.0-alpha.2 and 0.3.0-rc.4** |
 | **Node.js** | `^24.22.3 \|\| >=26.13.1` (`engines.node`) |
-| **Client runtime** | React 19 — the 0.3.0 Web/desktop client runtime |
+| **Client runtime** | React 19 — the 0.3 / 0.4 Web/desktop client runtime |
 | **Surfaces** | DSH Web UI (`dsh web`) and the official desktop client |
 | **Session format** | v4 (0.3.0's `session-format-v3-to-v4` read-time validation) |
 | **DSH 0.2.x** | **Not supported by 6.x** — stay on `dsh-unlimited-retry@4.0.1` |
@@ -51,18 +59,33 @@ The `-0` lower bound is deliberate: the host matches `engines.dsh` with
 `includePrerelease: true`, and only a boundary carrying a prerelease tag admits a
 prerelease runtime such as `0.3.0-rc.4`. A plain `>=0.3.0` would silently exclude
 every 0.3.0 prerelease. For the same reason the README badge spells the range
-with the `-0` boundary rather than `>=0.3`.
+with the `-0` boundary rather than `>=0.3`. The 0.4 line starts at
+`0.4.0-alpha.2`: that is the first 0.4 build this suite ran against, so earlier
+0.4 prereleases are not claimed.
 
 DSH does **not** enforce `engines.node` at boot; it enforces `engines.dsh` and
 the `dsh-*` peer ranges through its compatibility preflight. `engines.node` is
 therefore an honest declaration for package managers and CI, not a startup gate.
 
-### Upgrading from 6.0.0
+### Upgrading from 6.1.x
 
-`6.1.1` is a UI revision: the same host, the same snapshot (`schemaVersion: 3`),
-the same projection version, and the same 15 keys. Upgrading is a page reload. The
-banner is now two rows with one progress bar, the Session-panel section leads with
-four counters, and **Policy → Display** can hide either surface per browser.
+`6.2.0` adapts the plugin to the 0.4 host line and restyles every surface. The
+snapshot (`schemaVersion: 3`), the projection version, and all 15 keys are
+unchanged, so upgrading is a host restart and a page reload.
+
+- **Host event.** DSH 0.3.0-rc.4 renamed `agent/request-error` to
+  `agent/request-finish`, which now also fires for successful requests. The
+  plugin listens to both names and only acts on a payload that carries a
+  failure, so a success is never re-sent.
+- **Host range.** `engines.dsh` is now
+  `>=0.3.0-0 <0.4.0-0 || >=0.4.0-alpha.2 <0.5.0-0`. A 0.3 profile keeps working
+  without a patch edit.
+- **Surfaces.** The composer card, the Session-panel section, and the Settings
+  page share one rounded design system; the Sessions tab is a list beside a
+  detail pane on wide screens.
+- **Fixed.** A refused control request is now visible on the composer card
+  instead of being announced to screen readers only, the card's progress bar
+  reports its value, and the Session-panel section can pause or resume retries.
 
 ### Upgrading from 5.x
 
@@ -87,14 +110,15 @@ config keys, their defaults, and their file format are unchanged.**
 Upgrade commands:
 
 ```bash
-# 1) Move the plugin to 6.0.0 (Web profile). The host stays on the 0.3 line.
-dsh plugin --profile web add dsh-unlimited-retry@6.1.1
+# 1) Move the plugin to 6.2.0 (Web profile). The host may stay on the 0.3 line
+#    or move to 0.4.0-alpha.2 or later.
+dsh plugin --profile web add dsh-unlimited-retry@6.2.0
 
 # 2) Restart the host, then hard-reload the browser (Cmd+Shift+R / Ctrl+F5).
 ```
 
 On the **official desktop client**, use **Plugins → Add plugin** and enter
-`dsh-unlimited-retry@6.1.1` — see [Where to install it](#where-to-install-it)
+`dsh-unlimited-retry@6.2.0` — see [Where to install it](#where-to-install-it)
 for why the CLI cannot manage the desktop profile.
 
 If you installed from this repository, update the checkout instead and re-link:
@@ -628,10 +652,10 @@ Notes:
 ### From npm (recommended)
 
 ```bash
-dsh plugin --profile web add dsh-unlimited-retry@6.1.1
+dsh plugin --profile web add dsh-unlimited-retry@6.2.0
 ```
 
-Omit `@6.1.1` to take the latest release.
+Omit `@6.2.0` to take the latest release.
 
 ### From this repository
 
@@ -659,8 +683,8 @@ both surfaces.
 
 | Surface | Install |
 |---|---|
-| **DSH Web UI** | Open **Plugins**, click **Add plugin**, enter `dsh-unlimited-retry@6.1.1` — or run `dsh plugin --profile web add dsh-unlimited-retry@6.1.1` |
-| **Official desktop client (Electron)** | Open **Plugins**, click **Add plugin**, enter `dsh-unlimited-retry@6.1.1` |
+| **DSH Web UI** | Open **Plugins**, click **Add plugin**, enter `dsh-unlimited-retry@6.2.0` — or run `dsh plugin --profile web add dsh-unlimited-retry@6.2.0` |
+| **Official desktop client (Electron)** | Open **Plugins**, click **Add plugin**, enter `dsh-unlimited-retry@6.2.0` |
 
 The dialog accepts npm packages, Git repositories, and local directories, so the
 same box also takes `github:xalor888/dsh-unlimited-retry` or a `link:` path.
@@ -701,7 +725,7 @@ Set `markerFile` to an absolute path and the host writes one JSON line on mount 
 the cheapest proof that the host half ran, independent of the panel:
 
 ```json
-{"plugin":"unlimited-retry","version":"6.1.1","mountedAt":"…","pid":4242,"config":{…}}
+{"plugin":"unlimited-retry","version":"6.2.0","mountedAt":"…","pid":4242,"config":{…}}
 ```
 
 Here `401` means the route exists and is protected — the host half mounted. `404`
@@ -1128,7 +1152,7 @@ The value may point at the `@deepseek-ai/dsh` package or at its `node_modules`;
 the suite accepts either.
 
 CI runs the suite on **Node 24 and 26**, then a separate job installs
-**DSH 0.3.0-rc.4** and runs the projection and route integration suites against
+**DSH 0.4.0-alpha.2** and runs the projection and route integration suites against
 it, and finally packs the tarball, asserts the published file set, installs it
 into a clean project, mounts the installed host half, and checks that a transient
 failure retries while a cancellation does not.

@@ -1,7 +1,7 @@
 {
   "name": "dsh-unlimited-retry",
-  "version": "6.1.1",
-  "description": "Budgeted, session-aware model-request retry for the DeepSeek Harness 0.3 agent loop, with an in-session cockpit and a live diagnostics panel.",
+  "version": "6.2.0",
+  "description": "Budgeted, session-aware model-request retry for the DeepSeek Harness 0.3 / 0.4 agent loop, with an in-session cockpit and a live diagnostics panel.",
   "keywords": [
     "deepseek",
     "deepseek-harness",
@@ -50,7 +50,7 @@
   ],
   "engines": {
     "node": "^24.22.3 || >=26.13.1",
-    "dsh": ">=0.3.0-0 <0.4.0-0"
+    "dsh": ">=0.3.0-0 <0.4.0-0 || >=0.4.0-alpha.2 <0.5.0-0"
   },
   "scripts": {
     "test": "node --test test/*.test.mjs",

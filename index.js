@@ -694,13 +694,35 @@ export function apply(ctx, config) {
     return false;
   }
 
+  /**
+   * Normalize the request-failure contracts used by the supported host lines.
+   *
+   * DSH 0.3.0-rc.4 renamed `agent/request-error` to `agent/request-finish` and
+   * moved the provider under `config` and the failure under `reason`. The old
+   * event name is still registered below for earlier 0.3 profiles; a successful
+   * request on the new event must always pass straight through this plugin.
+   */
+  function failurePayload(payload) {
+    if (payload === null || typeof payload !== "object" || payload.reason === undefined) return payload;
+    const reason = payload.reason;
+    if ((reason?.kind !== "error" && reason?.kind !== "aborted")
+      || reason.failure === null || typeof reason.failure !== "object") return undefined;
+    return {
+      ...payload,
+      provider: payload.config?.provider,
+      failure: reason.failure,
+    };
+  }
+
   /** Decide whether this layer owns recovery for one failed request. */
   async function recover(payload, next) {
     // Every deeper-in-composition layer gets the first word.
     const downstream = typeof next === "function" ? await next() : undefined;
     if (downstream?.kind === "retry") return downstream;
 
-    const { agent, turn, step, provider, failure, signal, retryPolicy } = payload ?? {};
+    const failureEvent = failurePayload(payload);
+    if (failureEvent === undefined) return downstream;
+    const { agent, turn, step, provider, failure, signal, retryPolicy } = failureEvent;
     // `typeof` rather than a truthiness test: a `null` payload field must be
     // rejected here, not dereferenced below. This listener sits in a waterfall
     // the agent loop awaits without a catch of its own, so throwing here would
@@ -768,7 +790,7 @@ export function apply(ctx, config) {
     return { kind: "retry" };
   }
 
-  const offError = ctx.on("agent/request-error", (payload, next) => {
+  const onRequestFinish = (payload, next) => {
     if (lifetime.signal.aborted) return Promise.resolve(undefined);
     // A bug in this plugin must not replace the provider's own failure with a
     // TypeError: contain it, log it, and hand the failure back to the loop.
@@ -776,7 +798,11 @@ export function apply(ctx, config) {
       log("error", `retry decision failed: ${String(error)}`);
       return undefined;
     }));
-  });
+  };
+  // rc.4+ emits request-finish for successes and failures; earlier 0.3 hosts
+  // emit request-error only for failures. One host never emits both for a call.
+  const offError = ctx.on("agent/request-error", onRequestFinish);
+  const offFinish = ctx.on("agent/request-finish", onRequestFinish);
 
   // ---------------------------------------------------------------------
   // Web endpoints (optional: absent webServer leaves retry behaviour intact)
@@ -1144,6 +1170,7 @@ export function apply(ctx, config) {
   ctx.effect(() => async () => {
     try {
       offError?.();
+      offFinish?.();
       offSessionEvent?.();
     } catch {
       /* already disposed */

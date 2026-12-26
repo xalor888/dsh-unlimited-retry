@@ -151,6 +151,20 @@ function failurePayload(code = "TRANSPORT", extra = {}) {
   };
 }
 
+/** The rc.4+ request-finish envelope for the same transient failure. */
+function finishPayload(code = "TRANSPORT", extra = {}) {
+  const legacy = failurePayload(code, extra);
+  return {
+    agent: legacy.agent,
+    turn: legacy.turn,
+    step: legacy.step,
+    config: { provider: legacy.provider },
+    reason: { kind: "error", failure: legacy.failure },
+    retryPolicy: legacy.retryPolicy,
+    signal: legacy.signal,
+  };
+}
+
 test("module exports the Cordis function-plugin shape", () => {
   assert.equal(plugin.name, "unlimited-retry");
   assert.equal(typeof plugin.apply, "function");
@@ -211,6 +225,31 @@ test("a failure nobody recovered is retried", async () => {
 
   const action = await fake.fire("agent/request-error", failurePayload(), async () => undefined);
   assert.deepEqual(action, { kind: "retry" });
+  await fake.dispose();
+});
+
+test("the rc.4+ request-finish failure envelope retries with config.provider", async () => {
+  const fake = fakeContext();
+  plugin.apply(fake.ctx, { initialDelayMs: 1, maxDelayMs: 2 });
+  assert.ok(fake.listeners.has("agent/request-error"), "earlier 0.3 hosts stay supported");
+  assert.ok(fake.listeners.has("agent/request-finish"), "rc.4+ host event is registered");
+
+  const payload = finishPayload();
+  const action = await fake.fire("agent/request-finish", payload, async () => undefined);
+  assert.deepEqual(action, { kind: "retry" });
+  assert.equal(payload.agent.appended.find((event) => event.type === "llm/retry")?.data.provider, "deepseek");
+  await fake.dispose();
+});
+
+test("a successful request-finish event is never resent", async () => {
+  const fake = fakeContext();
+  plugin.apply(fake.ctx, { initialDelayMs: 1, maxDelayMs: 2 });
+  const payload = finishPayload();
+  payload.reason = { kind: "message", message: { role: "assistant", content: [] } };
+
+  const action = await fake.fire("agent/request-finish", payload, async () => undefined);
+  assert.equal(action, undefined);
+  assert.equal(payload.agent.appended.length, 0, "a success must not append retry events");
   await fake.dispose();
 });
 
